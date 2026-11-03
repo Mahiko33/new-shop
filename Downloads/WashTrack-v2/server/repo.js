@@ -1,0 +1,381 @@
+// repo.js - EVERY SQL query the system runs is in this file.
+// Values always go in as parameters (@name), never pasted into the SQL text,
+// which protects the database from SQL injection.
+const { sql, getPool } = require("./db");
+
+function makeRepo(runner) {
+  async function query(text, params = {}) {
+    const request = new sql.Request(runner);
+    for (const [name, value] of Object.entries(params)) request.input(name, value);
+    const result = await request.query(text);
+    return result.recordset || [];
+  }
+
+  // Builds "SET a = @a, b = @b" from an allow-list, so only known columns can change
+  function setClause(allowed, fields, params) {
+    const sets = [];
+    for (const [key, column] of Object.entries(allowed)) {
+      if (key in fields) { sets.push(`${column} = @${key}`); params[key] = fields[key]; }
+    }
+    return sets;
+  }
+
+  // ---------- transactions: the columns the pages need ----------
+  const TX_SELECT = `
+    SELECT t.tx_id AS id, CONVERT(char(10), t.tx_date, 23) AS date, CONVERT(char(5), t.tx_time, 108) AS time,
+           c.full_name AS customer, c.phone, t.service_name AS service, t.qty, t.hanger, t.steam, t.rush,
+           t.base_amount AS base, t.addons_amount AS addons, t.rush_fee AS rushFee, t.delivery_fee AS deliveryFee,
+           t.total, ISNULL(t.payment, '') AS payment, ISNULL(CONVERT(char(16), t.paid_at, 120), '') AS paidAt,
+           t.status, t.sms_sent AS smsSent, ISNULL(CONVERT(char(10), t.released_on, 23), '') AS releasedOn,
+           t.fulfil, ISNULL(t.address, '') AS address, ISNULL(t.landmark, '') AS landmark,
+           t.lat, t.lng, t.distance_km AS distanceKm, t.is_deleted AS deleted, ISNULL(t.delete_reason, '') AS deleteReason,
+           d.status AS deliveryStatus, d.staff_id AS deliveryStaffId, ISNULL(s.full_name, '') AS deliveryStaff
+    FROM transactions t
+    JOIN customers c ON c.customer_id = t.customer_id
+    LEFT JOIN deliveries d ON d.tx_id = t.tx_id
+    LEFT JOIN delivery_staff s ON s.staff_id = d.staff_id`;
+
+  const num = (v) => (v === null || v === undefined ? null : Number(v));
+
+  function toTx(r) {
+    const tx = {
+      id: r.id, date: r.date, time: String(r.time).trim(), customer: r.customer, phone: r.phone,
+      service: r.service, qty: Number(r.qty), hanger: r.hanger, steam: r.steam, rush: !!r.rush,
+      base: Number(r.base), addons: Number(r.addons), rushFee: Number(r.rushFee), deliveryFee: Number(r.deliveryFee),
+      total: Number(r.total), payment: r.payment, paidAt: String(r.paidAt).trim(), status: r.status,
+      smsSent: !!r.smsSent, releasedOn: String(r.releasedOn).trim(), fulfil: r.fulfil,
+      address: r.address, landmark: r.landmark, lat: num(r.lat), lng: num(r.lng), distanceKm: num(r.distanceKm),
+      deleted: !!r.deleted, deleteReason: r.deleteReason, delivery: null
+    };
+    if (r.deliveryStatus) tx.delivery = { staff: r.deliveryStaff, staffId: r.deliveryStaffId, status: r.deliveryStatus };
+    return tx;
+  }
+
+  const APPT_SELECT = `
+    SELECT a.appt_id AS id, CONVERT(char(10), a.appt_date, 23) AS date, a.slot, c.full_name AS customer, c.phone,
+           a.appt_type AS type, ISNULL(a.address, '') AS address, a.lat, a.lng, a.service_name AS service,
+           ISNULL(s.full_name, '') AS staff, a.status, ISNULL(a.tx_id, '') AS txId
+    FROM appointments a
+    JOIN customers c ON c.customer_id = a.customer_id
+    LEFT JOIN delivery_staff s ON s.staff_id = a.staff_id`;
+  const toAppt = (r) => ({ ...r, lat: num(r.lat), lng: num(r.lng) });
+
+  const INC_SELECT = `
+    SELECT i.incident_id AS id, CONVERT(char(10), i.incident_date, 23) AS date, i.tx_id AS txId,
+           c.full_name AS customer, ISNULL(s.full_name, '') AS staff, i.reason,
+           ISNULL(i.resolution, '') AS resolution, i.resolved
+    FROM incidents i
+    JOIN transactions t ON t.tx_id = i.tx_id
+    JOIN customers c ON c.customer_id = t.customer_id
+    LEFT JOIN delivery_staff s ON s.staff_id = i.staff_id`;
+  const toInc = (r) => ({ ...r, resolved: !!r.resolved });
+
+  const EXP_SELECT = `
+    SELECT expense_id AS id, CONVERT(char(10), expense_date, 23) AS date, category, description,
+           ISNULL(details, '') AS details, amount
+    FROM expenses`;
+  const toExp = (r) => ({ ...r, amount: Number(r.amount) });
+
+  const ID_COLUMNS = {
+    tx: ["transactions", "tx_id"], appt: ["appointments", "appt_id"],
+    inc: ["incidents", "incident_id"], exp: ["expenses", "expense_id"]
+  };
+
+  return {
+    query,
+
+    // =================== users ===================
+    async findUserByEmail(email) {
+      const rows = await query(
+        `SELECT user_id, full_name, email, password_hash, role, is_active, failed_logins, locked_until
+         FROM users WHERE email = @email`, { email });
+      return rows[0] || null;
+    },
+    async getUser(id) {
+      const rows = await query(
+        "SELECT user_id, full_name, email, password_hash, role, is_active FROM users WHERE user_id = @id", { id });
+      return rows[0] || null;
+    },
+    async listUsers() {
+      return query("SELECT user_id AS id, full_name AS name, email, role, is_active AS active FROM users ORDER BY role");
+    },
+    async setFailedLogins(id, fails) {
+      await query("UPDATE users SET failed_logins = @fails, locked_until = NULL WHERE user_id = @id", { id, fails });
+    },
+    async lockUser(id, lockUntil) {
+      await query("UPDATE users SET failed_logins = 0, locked_until = @lockUntil WHERE user_id = @id", { id, lockUntil });
+    },
+    async clearFailedLogins(id) {
+      await query("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE user_id = @id", { id });
+    },
+    async updateUser(id, fields) {
+      const params = { id };
+      const sets = setClause({ name: "full_name", email: "email", passwordHash: "password_hash" }, fields, params);
+      if (sets.length) await query(`UPDATE users SET ${sets.join(", ")} WHERE user_id = @id`, params);
+    },
+    async emailInUse(email, exceptId) {
+      const rows = await query("SELECT 1 AS x FROM users WHERE email = @email AND user_id <> @exceptId",
+        { email, exceptId: exceptId || 0 });
+      return rows.length > 0;
+    },
+
+    // =================== verification codes ===================
+    async insertCode(c) {
+      // only one live code per account and purpose
+      await query("UPDATE verification_codes SET used = 1 WHERE user_id = @userId AND purpose = @purpose AND used = 0",
+        { userId: c.userId, purpose: c.purpose });
+      await query(
+        `INSERT INTO verification_codes (user_id, requested_by, purpose, code_hash, new_value, sent_to, expires_at)
+         VALUES (@userId, @requestedBy, @purpose, @codeHash, @newValue, @sentTo, DATEADD(MINUTE, 10, SYSDATETIME()))`,
+        { requestedBy: null, newValue: null, ...c });
+    },
+    async activeCode(userId, purpose) {
+      const rows = await query(
+        `SELECT TOP 1 code_id, user_id, requested_by, code_hash, new_value, sent_to, attempts,
+                CASE WHEN expires_at < SYSDATETIME() THEN 1 ELSE 0 END AS expired
+         FROM verification_codes
+         WHERE user_id = @userId AND purpose = @purpose AND used = 0
+         ORDER BY code_id DESC`, { userId, purpose });
+      return rows[0] || null;
+    },
+    async secondsSinceLastCode(userId, purpose) {
+      const rows = await query(
+        `SELECT TOP 1 DATEDIFF(SECOND, created_at, SYSDATETIME()) AS secs
+         FROM verification_codes WHERE user_id = @userId AND purpose = @purpose ORDER BY code_id DESC`,
+        { userId, purpose });
+      return rows[0] ? rows[0].secs : null;
+    },
+    async addCodeAttempt(codeId) {
+      await query("UPDATE verification_codes SET attempts = attempts + 1, used = CASE WHEN attempts + 1 >= 5 THEN 1 ELSE 0 END WHERE code_id = @codeId", { codeId });
+    },
+    async useCode(codeId) {
+      await query("UPDATE verification_codes SET used = 1 WHERE code_id = @codeId", { codeId });
+    },
+
+    // =================== delivery staff ===================
+    async listStaff() {
+      return query("SELECT staff_id AS id, full_name AS name, ISNULL(phone, '') AS phone, is_active AS active FROM delivery_staff ORDER BY full_name");
+    },
+    async staffIdByName(name) {
+      if (!name) return null;
+      const rows = await query("SELECT staff_id FROM delivery_staff WHERE full_name = @name AND is_active = 1", { name });
+      return rows[0] ? rows[0].staff_id : undefined;   // undefined = not an active staff member
+    },
+    async insertStaff(name, phone) {
+      const rows = await query(
+        "INSERT INTO delivery_staff (full_name, phone) OUTPUT INSERTED.staff_id VALUES (@name, @phone)",
+        { name, phone: phone || null });
+      return rows[0].staff_id;
+    },
+    async staffNameTaken(name) {
+      return (await query("SELECT 1 AS x FROM delivery_staff WHERE full_name = @name", { name })).length > 0;
+    },
+    async setStaffActive(id, active) {
+      await query("UPDATE delivery_staff SET is_active = @active WHERE staff_id = @id", { id, active });
+    },
+
+    // =================== price list + settings ===================
+    async priceList() {
+      const services = await query("SELECT service_name, rate, unit, min_qty FROM services");
+      const fees = await query("SELECT fee_key, amount FROM fees");
+      const prices = {};
+      services.forEach((s) => { prices[s.service_name] = { rate: Number(s.rate), unit: s.unit, min: Number(s.min_qty) }; });
+      const fee = {};
+      fees.forEach((f) => { fee[f.fee_key] = Number(f.amount); });
+      return { prices, hanger: fee.hanger || 0, steam: fee.steam || 0, rush: fee.rush || 0 };
+    },
+    async updateService(name, rate, min) {
+      await query("UPDATE services SET rate = @rate, min_qty = @min WHERE service_name = @name", { name, rate, min });
+    },
+    async updateFee(key, amount) {
+      await query("UPDATE fees SET amount = @amount WHERE fee_key = @key", { key, amount });
+    },
+    async getSettings() {
+      const rows = await query("SELECT setting_key, setting_value FROM settings");
+      const s = {};
+      rows.forEach((r) => { s[r.setting_key] = Number(r.setting_value); });
+      return s;
+    },
+    async updateSetting(key, value) {
+      await query("UPDATE settings SET setting_value = @value, updated_at = SYSDATETIME() WHERE setting_key = @key",
+        { key, value: String(value) });
+    },
+
+    // =================== reading records ===================
+    // includeDeleted: Admin sees deleted orders (marked); onlyOpenOrSince: Cashier view
+    async transactionsSince(fromDate, opts = {}) {
+      let where = " WHERE (t.tx_date >= @from";
+      if (opts.orNotReleased) where += " OR t.status <> 'Released'";
+      where += ")";
+      if (!opts.includeDeleted) where += " AND t.is_deleted = 0";
+      return (await query(TX_SELECT + where, { from: fromDate })).map(toTx);
+    },
+    async getTx(id) {
+      const rows = await query(TX_SELECT + " WHERE t.tx_id = @id", { id });
+      return rows[0] ? toTx(rows[0]) : null;
+    },
+    async txLog(txId) {
+      return query(
+        `SELECT CONVERT(char(16), l.logged_at, 120) AS at, l.action, ISNULL(l.details, '') AS details,
+                ISNULL(u.full_name + ' (' + u.role + ')', 'System') AS who
+         FROM transaction_log l LEFT JOIN users u ON u.user_id = l.user_id
+         WHERE l.tx_id = @txId ORDER BY l.log_id`, { txId });
+    },
+    async expensesSince(fromDate) {
+      return (await query(EXP_SELECT + " WHERE expense_date >= @from", { from: fromDate })).map(toExp);
+    },
+    async getExpense(id) {
+      const rows = await query(EXP_SELECT + " WHERE expense_id = @id", { id });
+      return rows[0] ? toExp(rows[0]) : null;
+    },
+    async expenseTotalForMonth(monthStart) {
+      const rows = await query(
+        `SELECT ISNULL(SUM(amount), 0) AS total FROM expenses
+         WHERE expense_date >= @start AND expense_date < DATEADD(MONTH, 1, @start)`, { start: monthStart });
+      return Number(rows[0].total);
+    },
+    async appointmentsBetween(fromDate, toDate) {
+      return (await query(APPT_SELECT + " WHERE a.appt_date BETWEEN @from AND @to", { from: fromDate, to: toDate })).map(toAppt);
+    },
+    async getAppt(id) {
+      const rows = await query(APPT_SELECT + " WHERE a.appt_id = @id", { id });
+      return rows[0] ? toAppt(rows[0]) : null;
+    },
+    async incidentsSince(fromDate) {
+      return (await query(INC_SELECT + " WHERE i.incident_date >= @from", { from: fromDate })).map(toInc);
+    },
+    async incidentsForTx(txId) {
+      return (await query(INC_SELECT + " WHERE i.tx_id = @txId", { txId })).map(toInc);
+    },
+
+    // =================== writing records ===================
+    // next number for a day, e.g. FL-261024-14. UPDLOCK/HOLDLOCK stops two users getting the same number.
+    async nextId(kind, prefix) {
+      const [table, column] = ID_COLUMNS[kind];
+      const rows = await query(
+        `SELECT ISNULL(MAX(CAST(SUBSTRING(${column}, LEN(@prefix) + 1, 10) AS INT)), 0) + 1 AS n
+         FROM ${table} WITH (UPDLOCK, HOLDLOCK) WHERE ${column} LIKE @prefix + '%'`,
+        { prefix });
+      return prefix + String(rows[0].n).padStart(2, "0");
+    },
+
+    // finds the customer by name + phone, or adds them; returns customer_id
+    async upsertCustomer(name, phone, address) {
+      const found = await query(
+        "SELECT customer_id FROM customers WHERE full_name = @name AND phone = @phone", { name, phone });
+      if (found[0]) {
+        if (address) await query("UPDATE customers SET address = @address WHERE customer_id = @id",
+          { address, id: found[0].customer_id });
+        return found[0].customer_id;
+      }
+      const rows = await query(
+        `INSERT INTO customers (full_name, phone, address) OUTPUT INSERTED.customer_id
+         VALUES (@name, @phone, @address)`, { name, phone, address: address || null });
+      return rows[0].customer_id;
+    },
+
+    async insertTransaction(t) {
+      await query(
+        `INSERT INTO transactions (tx_id, customer_id, tx_date, tx_time, service_name, qty, hanger, steam, rush,
+            base_amount, addons_amount, rush_fee, delivery_fee, total, payment, paid_at, status, sms_sent,
+            fulfil, address, landmark, lat, lng, distance_km, created_by)
+         VALUES (@id, @customerId, @date, @time, @service, @qty, @hanger, @steam, @rush,
+            @base, @addons, @rushFee, @deliveryFee, @total, @payment,
+            CASE WHEN @payment IS NULL THEN NULL ELSE SYSDATETIME() END, 'Pending', 0,
+            @fulfil, @address, @landmark, @lat, @lng, @distanceKm, @userId)`,
+        t);
+    },
+
+    async updateTransaction(id, fields) {
+      const params = { id };
+      const sets = setClause({
+        customerId: "customer_id", service: "service_name", qty: "qty", hanger: "hanger", steam: "steam",
+        rush: "rush", base: "base_amount", addons: "addons_amount", rushFee: "rush_fee", deliveryFee: "delivery_fee",
+        total: "total", payment: "payment", status: "status", smsSent: "sms_sent", releasedOn: "released_on",
+        fulfil: "fulfil", address: "address", landmark: "landmark", lat: "lat", lng: "lng", distanceKm: "distance_km",
+        updatedBy: "updated_by"
+      }, fields, params);
+      if ("payment" in fields) sets.push("paid_at = CASE WHEN @payment IS NULL THEN NULL ELSE ISNULL(paid_at, SYSDATETIME()) END");
+      if ("updatedBy" in fields) sets.push("updated_at = SYSDATETIME()");
+      if (sets.length) await query(`UPDATE transactions SET ${sets.join(", ")} WHERE tx_id = @id`, params);
+    },
+
+    async softDeleteTransaction(id, userId, reason) {
+      await query(
+        `UPDATE transactions SET is_deleted = 1, deleted_at = SYSDATETIME(), deleted_by = @userId, delete_reason = @reason
+         WHERE tx_id = @id`, { id, userId, reason });
+    },
+
+    async insertLog(txId, action, details, userId) {
+      await query("INSERT INTO transaction_log (tx_id, action, details, user_id) VALUES (@txId, @action, @details, @userId)",
+        { txId, action, details: details ? String(details).slice(0, 500) : null, userId: userId || null });
+    },
+
+    async insertDelivery(txId, staffId) {
+      await query("INSERT INTO deliveries (tx_id, staff_id, status) VALUES (@txId, @staffId, 'Pending')",
+        { txId, staffId: staffId || null });
+    },
+    async updateDelivery(txId, fields) {
+      const params = { txId };
+      const sets = ["updated_at = SYSDATETIME()"].concat(setClause({ staffId: "staff_id", status: "status" }, fields, params));
+      await query(`UPDATE deliveries SET ${sets.join(", ")} WHERE tx_id = @txId`, params);
+    },
+    async deleteDelivery(txId) {
+      await query("DELETE FROM deliveries WHERE tx_id = @txId", { txId });
+    },
+
+    async updateAppointment(id, fields) {
+      const params = { id };
+      const sets = setClause({ status: "status", staffId: "staff_id", txId: "tx_id" }, fields, params);
+      if (sets.length) await query(`UPDATE appointments SET ${sets.join(", ")} WHERE appt_id = @id`, params);
+    },
+
+    async insertIncident(i) {
+      await query(
+        `INSERT INTO incidents (incident_id, tx_id, incident_date, staff_id, reason, resolved)
+         VALUES (@id, @txId, @date, @staffId, @reason, 0)`, i);
+    },
+    async resolveIncidents(txId, resolution) {
+      await query("UPDATE incidents SET resolved = 1, resolution = @resolution WHERE tx_id = @txId AND resolved = 0",
+        { txId, resolution });
+    },
+
+    async insertExpense(e) {
+      await query(
+        `INSERT INTO expenses (expense_id, expense_date, category, description, details, amount, created_by)
+         VALUES (@id, @date, @category, @description, @details, @amount, @userId)`, e);
+    },
+
+    async insertSms(txId, phone, message) {
+      const rows = await query(
+        "INSERT INTO sms_log (tx_id, phone, message) OUTPUT INSERTED.sms_id VALUES (@txId, @phone, @message)",
+        { txId, phone, message });
+      return rows[0].sms_id;
+    },
+    async setSmsStatus(smsId, status) {
+      await query("UPDATE sms_log SET status = @status WHERE sms_id = @smsId", { smsId, status: String(status).slice(0, 120) });
+    }
+  };
+}
+
+// Runs several queries as ONE database transaction: all succeed, or none are saved
+async function withTransaction(work) {
+  const pool = await getPool();
+  const trx = new sql.Transaction(pool);
+  await trx.begin();
+  try {
+    const result = await work(makeRepo(trx));
+    await trx.commit();
+    return result;
+  } catch (err) {
+    try { await trx.rollback(); } catch (e) { /* already rolled back */ }
+    throw err;
+  }
+}
+
+// Plain (non-transaction) queries
+async function repo() {
+  return makeRepo(await getPool());
+}
+
+module.exports = { repo, withTransaction, makeRepo };
