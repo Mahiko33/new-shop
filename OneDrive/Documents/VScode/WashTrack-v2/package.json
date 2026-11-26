@@ -1,0 +1,65 @@
+{
+  "name": "washtrack",
+  "version": "1.0.0",
+  "description": "Fronia Laundry Management System",
+  "main": "main.js",
+  "homepage": "./",
+  "author": "Fronia Laundry",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server/server.js",
+    "electron": "electron .",
+    "build": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "nodemailer": "10.1.7"
+  },
+  "devDependencies": {
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.fronialaundry.washtrack",
+    "productName": "Wash Track",
+    "directories": {
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "server", "to": "server", "filter": ["**/*", "!.env", "!database/seed.js"] },
+      { "from": "server/node_modules", "to": "server/node_modules", "filter": ["**/*"] },
+      { "from": "client", "to": "client", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Wash Track"
+    },
+    "portable": {
+      "artifactName": "WashTrack-${version}-portable.exe"
+    }
+  }
+}

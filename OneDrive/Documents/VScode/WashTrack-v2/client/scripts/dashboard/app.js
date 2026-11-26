@@ -29,7 +29,6 @@ function refresh() {
   if (current === "dashboard") drawDashboard();
   else RENDER[current]();
   renderAlerts();
-  checkExpenseAlerts();
   updateBadges();
 }
 
@@ -209,88 +208,61 @@ document.addEventListener("change", function (e) {
   run(api("POST", url, { staff: s.value }), s.value ? "Assigned to " + esc(s.value) + "." : "Staff removed.");
 });
 
-// ===================== TRANSACTION DETAILS & ACTIONS =====================
-async function showTransactionDetails(id) {
-  var t = dbFind("tx", id);
-  if (!t) return;
+// ===================== DRAG & DROP DASHBOARD REORDERING =====================
+var draggedCard = null;
+function setupDragAndDrop() {
+  var cards = document.querySelectorAll("[data-card]");
+  cards.forEach(function (card) {
+    card.addEventListener("dragstart", function (e) {
+      draggedCard = this;
+      e.dataTransfer.effectAllowed = "move";
+      this.style.opacity = "0.5";
+    });
 
-  var paymentStatus = t.payment ? "✓ Paid by " + esc(t.payment) + " on " + (t.paid_at ? fmtDate(t.paid_at) : "—") : "✗ Unpaid";
-  var progressInfo = "Status: " + esc(orderStatusText(t)) + " · Created: " + fmtDate(t.created_at) + " at " + fmtTime(t.created_at);
+    card.addEventListener("dragend", function (e) {
+      this.style.opacity = "1";
+      this.style.borderColor = "";
+      draggedCard = null;
+    });
 
-  var html = '<div style="padding: 12px 0;">' +
-    '<div style="margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line);">' +
-      '<h4 style="margin: 0 0 8px 0;">Transaction Details</h4>' +
-      '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; font-size: 0.9rem;">' +
-        '<div><span class="muted">Order Number:</span> <b>' + esc(id) + '</b></div>' +
-        '<div><span class="muted">Date:</span> ' + fmtDate(t.date) + ' at ' + fmtTime(t.time) + '</div>' +
-        '<div><span class="muted">Customer:</span> ' + esc(t.customer) + '</div>' +
-        '<div><span class="muted">Phone:</span> ' + esc(t.phone) + '</div>' +
-        '<div><span class="muted">Service:</span> ' + esc(t.service) + ' - ' + t.qty + ' ' + (PRICES[t.service] && PRICES[t.service].unit === "pc" ? "pcs" : "kg") + '</div>' +
-        '<div><span class="muted">Add-ons:</span> ' + addonText(t) + '</div>' +
-        '<div><span class="muted">Total:</span> <b style="color: var(--teal); font-size: 1.1em;">' + peso2(t.total) + '</b></div>' +
-        '<div><span class="muted">Delivery:</span> ' + (t.fulfil === "Home delivery" ? "Yes (" + peso2(t.delivery_fee) + ")" : "Pickup at shop") + '</div>' +
-      '</div>' +
-    '</div>' +
-    '<div style="margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line);">' +
-      '<h4 style="margin: 0 0 8px 0;">Payment Status</h4>' +
-      '<div style="font-size: 0.95rem; padding: 10px; background: ' + (t.payment ? 'rgba(34,197,94,.12)' : 'rgba(250,204,21,.1)') + '; border-radius: 4px; border-left: 4px solid ' + (t.payment ? '#22c55e' : '#facc15') + ';"> ' + paymentStatus + ' </div>' +
-    '</div>' +
-    '<div style="margin-bottom: 20px;">' +
-      '<h4 style="margin: 0 0 8px 0;">Progress</h4>' +
-      '<div style="font-size: 0.9rem; color: var(--muted);">' + progressInfo + '</div>' +
-    '</div>' +
-  '</div>';
+    card.addEventListener("dragover", function (e) {
+      if (draggedCard && draggedCard !== this) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        this.style.borderColor = "var(--violet)";
+        this.style.borderWidth = "2px";
+      }
+    });
 
-  await modal({
-    title: "Order " + id,
-    html: html,
-    ok: "Close",
-    cancel: false
+    card.addEventListener("dragleave", function (e) {
+      this.style.borderColor = "";
+      this.style.borderWidth = "1px";
+    });
+
+    card.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (draggedCard && draggedCard !== this) {
+        var tempHTML = draggedCard.innerHTML;
+        var tempCard = draggedCard.dataset.card;
+        draggedCard.innerHTML = this.innerHTML;
+        draggedCard.dataset.card = this.dataset.card;
+        this.innerHTML = tempHTML;
+        this.dataset.card = tempCard;
+        this.style.borderColor = "";
+        this.style.borderWidth = "1px";
+        try { localStorage.setItem("washtrack-dashboard-layout", "customized"); } catch (e) {}
+      }
+    });
   });
 }
 
-// ===================== EXPENSE ALERTS =====================
-function checkExpenseAlerts() {
-  var alertsContainer = $("expenseAlerts");
-  if (!alertsContainer) return;
-
-  var today = todayISO();
-  var monthStart = today.slice(0, 7) + "-01";
-  var currentMonth = DB.exp ? DB.exp.filter(function (e) { return e.date >= monthStart; }) : [];
-  var totalExpenses = sum(currentMonth, function (e) { return e.amount; });
-
-  var budget = Number(SETTINGS.expense_budget || 0);
-  var warnPct = Number(SETTINGS.budget_warn_pct || 80);
-  var alerts = [];
-
-  if (budget > 0 && totalExpenses > 0) {
-    var percentage = Math.round((totalExpenses / budget) * 100);
-    if (percentage >= warnPct) {
-      alerts.push({
-        type: percentage >= 100 ? 'danger' : 'warn',
-        message: 'Monthly expenses at ' + percentage + '% of budget (₱' + Math.round(totalExpenses).toLocaleString() + ' of ₱' + budget.toLocaleString() + ')'
-      });
-    }
-  }
-
-  if (alerts.length > 0) {
-    alertsContainer.innerHTML = alerts.map(function (a) {
-      return '<div class="alert ' + a.type + '">' + esc(a.message) + '</div>';
-    }).join('');
-    alertsContainer.hidden = false;
-  } else {
-    alertsContainer.hidden = true;
-  }
+if ($("page-dashboard")) {
+  setTimeout(setupDragAndDrop, 100);
+  $("resetLayout").addEventListener("click", function () {
+    try { localStorage.removeItem("washtrack-dashboard-layout"); } catch (e) {}
+    location.reload();
+  });
 }
-
-// ===================== TRANSACTION DETAILS MODAL HANDLER =====================
-document.addEventListener("click", function (e) {
-  var txLink = e.target.closest("[data-view-tx]");
-  if (txLink) {
-    e.preventDefault();
-    showTransactionDetails(txLink.dataset.viewTx);
-  }
-});
 
 // ===================== START =====================
 $("today").textContent = new Date().toLocaleDateString("en-PH", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
@@ -352,7 +324,7 @@ loadAll().then(function () {
     try { setupExpenses(); } catch (e) { }
     try { setupReports(); } catch (e) { }
     try { setupSettings(); } catch (e) { }
-    try { setupDashDrag(); } catch (e) { }
+    try { checkBackupOnStart(); } catch (e) { }
   }
   window.addEventListener("hashchange", showPage);
   showPage();
