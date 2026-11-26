@@ -13,6 +13,7 @@ var ACCOUNTS = [];        // the Admin and Cashier accounts (Admin)
 var EXPENSE_CATEGORIES = [];
 var RETURN_REASONS = [];
 var CURRENT_USER = null;
+var MY_PHOTO = null;      // version of my own profile photo (null = the default picture); see photo.js
 var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 var MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July",
                    "August", "September", "October", "November", "December"];
@@ -103,12 +104,15 @@ async function api(method, url, body) {
   } catch (e) {
     throw new Error("Can't reach the server. Is it still running?");
   }
+  checkAccount(res);
   if (res.status === 401) {                       // session ended: back to login
     location.href = "/pages/login.html";
     throw new Error("Please log in again.");
   }
   var data = await res.json().catch(function () { return {}; });
   if (!res.ok) throw new Error(data.error || "Request failed (" + res.status + ").");
+  // tell the page something was saved (the notification bell shows it right away)
+  if (method !== "GET") document.dispatchEvent(new CustomEvent("washtrack:saved", { detail: { method: method, url: url } }));
   return data;
 }
 
@@ -121,13 +125,50 @@ function applySettings(s) {
   if (s.returnReasons) RETURN_REASONS = s.returnReasons;
 }
 
+// =====================================================================
+// ONE LOGIN PER BROWSER. If another tab logs in with the other account (Admin / Cashier),
+// this page would keep showing the old account while the server answers as the new one
+// ("Only the Admin account can do this."). The server says who is logged in on every
+// answer (X-WashTrack-User), so the page can explain what happened instead.
+// =====================================================================
+var accountWarned = false;
+function checkAccount(res) {
+  var id = res && res.headers ? res.headers.get("X-WashTrack-User") : null;
+  if (id && CURRENT_USER && String(CURRENT_USER.id) !== id) accountChanged();
+}
+async function accountChanged() {
+  if (accountWarned) return;
+  accountWarned = true;
+  var now = null;
+  try { now = (await (await fetch("/api/me")).json()).user; } catch (e) { /* the message works without the name */ }
+  var who = now ? "<b>" + esc(now.name) + "</b> (" + esc(now.role) + ")" : "another account";
+  // a reminder at the top of the page that stays until the page is reloaded
+  $("status").textContent = "⚠ This browser is now logged in as " + (now ? now.name + " (" + now.role + ")" : "another account") +
+    ". Reload the page (F5) to continue.";
+  $("status").hidden = false;
+  if ($("modal").open) return;                    // a pop-up is already open: the reminder above says it
+  var reload = await modal({
+    title: "This browser is now logged in as " + (now ? "the " + now.role : "another account"),
+    html: "<p>Someone logged in as " + who + " in another tab or window of this browser. A browser can be logged in to only one " +
+      "Wash Track account at a time, so this page can't keep working as <b>" + esc(CURRENT_USER.name) + "</b> (" + esc(CURRENT_USER.role) + ").</p>" +
+      "<p>Reload to continue as " + who + ". To go back to " + esc(CURRENT_USER.role) + ", log out and log in again.</p>" +
+      '<p class="muted note">To use the Admin and the Cashier at the same time, open the second one in a different browser or in a private (Incognito / InPrivate) window.</p>',
+    ok: "Reload page", cancel: "Not now"
+  });
+  if (reload) location.reload();
+}
+
 // Load everything once when the dashboard opens
 async function loadAll() {
   var data = await api("GET", "/api/bootstrap");
+  if (CURRENT_USER && data.user && data.user.id !== CURRENT_USER.id) {     // another account logged in (see above)
+    throw new Error("This browser is now logged in as " + data.user.name + " (" + data.user.role + "). Reload the page to continue.");
+  }
   applySettings(data.settings);
   STAFF_LIST = data.staffList || [];
   ACCOUNTS = data.accounts || [];
   CURRENT_USER = data.user;
+  MY_PHOTO = data.myPhoto || null;
   DB.tx = data.tx; DB.exp = data.exp; DB.appt = data.appt; DB.inc = data.inc;
 }
 

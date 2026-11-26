@@ -16,6 +16,11 @@ USE WashTrack;
 GO
 
 /* ---------- Start clean (drop in reverse order of dependencies) ---------- */
+DROP TABLE IF EXISTS user_photos;
+DROP TABLE IF EXISTS notification_state;
+DROP TABLE IF EXISTS notification_marks;
+DROP TABLE IF EXISTS feedback;
+DROP TABLE IF EXISTS security_log;
 DROP TABLE IF EXISTS transaction_log;
 DROP TABLE IF EXISTS verification_codes;
 DROP TABLE IF EXISTS sms_log;
@@ -145,6 +150,33 @@ CREATE TABLE transaction_log (
     logged_at DATETIME2(0)  NOT NULL DEFAULT SYSDATETIME(),
     CONSTRAINT fk_log_tx   FOREIGN KEY (tx_id) REFERENCES transactions(tx_id),
     CONSTRAINT fk_log_user FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
+/* ---------- The bell: what each person has read or deleted ----------
+   The notifications are the rows of transaction_log; deleting one only hides it for that person. */
+CREATE TABLE notification_marks (
+    user_id    INT          NOT NULL PRIMARY KEY,
+    read_upto  INT          NOT NULL DEFAULT 0,          -- everything up to this log_id is read ("Mark all as read")
+    updated_at DATETIME2(0) NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT fk_notif_marks_user FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+CREATE TABLE notification_state (
+    user_id    INT          NOT NULL,
+    log_id     INT          NOT NULL,                    -- the transaction_log row
+    is_read    BIT          NOT NULL DEFAULT 0,
+    is_deleted BIT          NOT NULL DEFAULT 0,
+    updated_at DATETIME2(0) NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT pk_notif_state PRIMARY KEY (user_id, log_id),
+    CONSTRAINT fk_notif_state_user FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
+/* ---------- Each person's own profile picture (top right) ---------- */
+CREATE TABLE user_photos (
+    user_id      INT            NOT NULL PRIMARY KEY,
+    content_type VARCHAR(20)    NOT NULL,            -- image/jpeg, image/png or image/webp
+    image        VARBINARY(MAX) NOT NULL,            -- the page makes it 256 x 256 first (about 20 KB)
+    updated_at   DATETIME2(3)   NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT fk_photo_user FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
 /* ---------- Deliveries (only for Home delivery orders) ---------- */

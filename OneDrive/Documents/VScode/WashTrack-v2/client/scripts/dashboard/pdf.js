@@ -101,7 +101,7 @@ var PDF = (function () {
         var xml = new XMLSerializer().serializeToString(svg);
         if (xml.indexOf("xmlns=") < 0) xml = xml.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
         xml = xml.replace("<svg", '<svg width="' + w + '" height="' + h + '"')
-                 .replace(/(<svg[^>]*>)/, '$1<style>text{font-family:Arial,Helvetica,sans-serif}</style>');
+          .replace(/(<svg[^>]*>)/, '$1<style>text{font-family:Arial,Helvetica,sans-serif}</style>');
         var img = new Image();
         img.onload = function () {
           var c = document.createElement("canvas"), scale = 2;
@@ -162,13 +162,13 @@ var PDF = (function () {
     var r = start("Transactions Report", "Showing: " + sel.options[sel.selectedIndex].text + (term ? ' · search "' + term + '"' : "") + " · " + list.length + " orders", true);
     var paid = function (m) { return sum(list.filter(function (t) { return t.payment === m; }), function (t) { return t.total; }); };
     boxes(r, [["Orders", String(list.length)], ["Total amount", money(sum(list, function (t) { return t.total; }))],
-      ["Paid in cash", money(paid("Cash"))], ["Paid by GCash", money(paid("GCash"))],
-      ["Not yet paid", money(sum(list.filter(function (t) { return !t.payment; }), function (t) { return t.total; }))]]);
+    ["Paid in cash", money(paid("Cash"))], ["Paid by GCash", money(paid("GCash"))],
+    ["Not yet paid", money(sum(list.filter(function (t) { return !t.payment; }), function (t) { return t.total; }))]]);
     table(r, ["Order no.", "Date", "Customer", "Phone", "Service", "Add-ons", "Delivery", "Total", "Payment", "Status"],
       list.map(function (t) {
         return [t.id, fmtDate(t.date) + " " + time12(t.time), t.customer, t.phone, t.service + " - " + t.qty + " " + unitWord(t.service),
-          addonText(t), t.fulfil === "Home delivery" ? money(t.deliveryFee) + (t.distanceKm !== null ? " (" + t.distanceKm + " km)" : "") : "Pickup",
-          money(t.total), t.payment || "Unpaid", orderStatusText(t) + (t.deleted ? ": " + t.deleteReason : "")];
+        addonText(t), t.fulfil === "Home delivery" ? money(t.deliveryFee) + (t.distanceKm !== null ? " (" + t.distanceKm + " km)" : "") : "Pickup",
+        money(t.total), t.payment || "Unpaid", orderStatusText(t) + (t.deleted ? ": " + t.deleteReason : "")];
       }),
       { rightCols: [7], fontSize: 8, foot: ["Total", "", "", "", "", "", "", money(sum(list, function (t) { return t.total; })), "", ""] });
     finish(r, "transactions-report-" + todayISO() + ".pdf");
@@ -181,7 +181,7 @@ var PDF = (function () {
     var monthName = MONTHS_LONG[$("expMonth").value - 1] + " " + $("expYear").value, budget = SETTINGS.expense_budget;
     var r = start("Expenses Report", monthName + " · " + list.length + " entries");
     boxes(r, [["Total expenses", money(total)], ["Monthly budget", budget > 0 ? money(budget) : "Not set"],
-      ["Budget used", budget > 0 ? Math.round(total / budget * 100) + "%" : "-"], ["Left in budget", budget > 0 ? money(budget - total) : "-"]]);
+    ["Budget used", budget > 0 ? Math.round(total / budget * 100) + "%" : "-"], ["Left in budget", budget > 0 ? money(budget - total) : "-"]]);
     heading(r, "By category");
     var cats = EXPENSE_CATEGORIES.map(function (c) { return [c, sum(list.filter(function (e) { return e.category === c; }), function (e) { return e.amount; })]; })
       .filter(function (c) { return c[1] > 0; }).sort(function (a, b) { return b[1] - a[1]; });
@@ -216,8 +216,10 @@ var PDF = (function () {
     }
     heading(r, $("repTableTitle").textContent);
     table(r, head, body.length ? body : [["Nothing recorded for this period."].concat(head.slice(1).map(function () { return ""; }))],
-      { rightCols: head.map(function (h, i) { return /income|expenses|net|total|orders/i.test(h) ? i : -1; }).filter(function (i) { return i > 0; }),
-        foot: foot.length === head.length ? foot : undefined });
+      {
+        rightCols: head.map(function (h, i) { return /income|expenses|net|total|orders/i.test(h) ? i : -1; }).filter(function (i) { return i > 0; }),
+        foot: foot.length === head.length ? foot : undefined
+      });
 
     [["Where sales came from", "repBreak"], ["Payments", "repPay"], ["Expenses by category", "repExp"]].forEach(function (x) {
       var rows = listRows(x[1]);

@@ -92,9 +92,18 @@ app.post("/api/password/reset", route((req) => auth.resetPassword(req.body)));
 
 // ---------- everything below needs a logged-in user ----------
 app.use("/api", requireLogin);
+// Says which account this browser is logged in as. One browser holds one login, so if another
+// tab logs in with the other account, the page can notice and say so (data.js: checkAccount).
+app.use("/api", (req, res, next) => { res.set("X-WashTrack-User", String(me(req).id)); next(); });
 
 app.get("/api/me", (req, res) => res.json({ user: me(req) }));
 app.get("/api/bootstrap", route(async (req) => ({ user: me(req), ...(await svc.bootstrap(me(req))) })));
+// the bell: every change to an order (saved, paid, status, delivery, edited, deleted).
+// Read / deleted is per person; deleting a notification never deletes the order's history.
+app.get("/api/notifications", route((req) => svc.notifications(me(req), req.query.limit)));
+app.post("/api/notifications/read-all", route((req) => svc.markAllNotificationsRead(me(req), req.body.upto)));
+app.post("/api/notifications/:id/read", route((req) => svc.markNotificationRead(me(req), req.params.id)));
+app.delete("/api/notifications/:id", route((req) => svc.deleteNotification(me(req), req.params.id)));
 
 // orders and payments: Admin and Cashier
 app.post("/api/transactions", route((req) => svc.createTransaction(req.body, me(req))));
@@ -139,6 +148,24 @@ app.post("/api/account/password/request", route((req) => auth.requestPasswordCha
 app.post("/api/account/password/confirm", route(async (req) => refreshSession(req, await auth.confirmPasswordChange(me(req), req.body))));
 app.post("/api/account/email/request", route((req) => auth.requestEmailChange(me(req), req.body)));
 app.post("/api/account/email/confirm", route(async (req) => refreshSession(req, await auth.confirmEmailChange(me(req), req.body))));
+
+// your own profile photo (top right). GET sends the picture itself; its ?v= changes whenever the photo changes.
+app.get("/api/account/photo", async (req, res) => {
+  try {
+    const p = await svc.getPhoto(me(req));
+    if (!p) return res.status(404).end();
+    res.set({
+      "Content-Type": p.content_type,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": req.query.v ? "private, max-age=31536000, immutable" : "no-cache"
+    });
+    res.send(p.image);
+  } catch (err) {
+    res.status(err.status || 500).end();
+  }
+});
+app.put("/api/account/photo", route((req) => svc.savePhoto(me(req), req.body.image)));
+app.delete("/api/account/photo", route((req) => svc.deletePhoto(me(req))));
 
 // feedback: any logged-in user can submit
 app.post("/api/feedback", route((req) => svc.submitFeedback(req.body, me(req))));

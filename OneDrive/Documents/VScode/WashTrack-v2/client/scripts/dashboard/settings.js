@@ -141,34 +141,38 @@ function accountCard(u, mine) {
   return '<div class="card form acct" data-user="' + id + '">' +
     '<div class="ch"><h3>' + (mine ? "My account" : "Cashier account") + "</h3>" + pill(u.role === "Admin" ? "Finished" : "In progress", u.role) + "</div>" +
     '<p class="muted note">' + (u.role === "Admin" ? "Admin: management — dashboard, reports, expenses, settings, edit and delete." : "Cashier: transactions, payments, appointments and deliveries.") + "</p>" +
+    (mine ? '<div class="acct-photo"><img src="' + Photo.url() + '" alt="" class="my-photo">' +
+      '<div><b>Profile photo</b><p class="muted note">Shown at the top right. Use a JPG, PNG or WebP picture.</p>' +
+      '<button type="button" class="btn sm ghost" data-photo="change">Change photo</button> ' +
+      '<button type="button" class="btn sm ghost danger-text" data-photo="remove"' + (MY_PHOTO ? "" : " hidden") + ">Remove</button></div></div>" : "") +
     '<div class="fgrid">' +
-      '<label>Full name<input name="name" value="' + esc(u.name) + '"></label>' +
-      '<div class="field end"><button type="button" class="btn ghost" data-acct="name">Save name</button></div>' +
+    '<label>Full name<input name="name" value="' + esc(u.name) + '"></label>' +
+    '<div class="field end"><button type="button" class="btn ghost" data-acct="name">Save name</button></div>' +
     "</div>" +
     '<p class="email-line">Email: <b>' + esc(u.email) + "</b></p>" +
 
     '<details><summary>Change ' + who + " password</summary>" +
-      '<div class="fgrid">' +
-        '<label>' + (mine ? "Current password" : "YOUR Admin password") + '<input type="password" name="currentPassword" autocomplete="current-password"></label>' +
-        '<label>New password<input type="password" name="newPassword" autocomplete="new-password"></label>' +
-        '<label>Type the new password again<input type="password" name="confirmPassword" autocomplete="new-password"></label>' +
-      "</div>" +
-      '<ul class="rules">' + rules + "</ul>" +
-      '<p class="muted note">A 6-digit code will be sent to ' + (mine ? "your email" : "your Admin email") + " to confirm the change.</p>" +
-      '<button type="button" class="btn" data-acct="pw-request">Send verification code</button>' +
-      '<div class="code-step" data-step="pw" hidden><label>6-digit code<input name="pwCode" inputmode="numeric" maxlength="6"></label>' +
-      '<button type="button" class="btn" data-acct="pw-confirm">Confirm new password</button></div>' +
+    '<div class="fgrid">' +
+    '<label>' + (mine ? "Current password" : "YOUR Admin password") + '<input type="password" name="currentPassword" autocomplete="current-password"></label>' +
+    '<label>New password<input type="password" name="newPassword" autocomplete="new-password"></label>' +
+    '<label>Type the new password again<input type="password" name="confirmPassword" autocomplete="new-password"></label>' +
+    "</div>" +
+    '<ul class="rules">' + rules + "</ul>" +
+    '<p class="muted note">A 6-digit code will be sent to ' + (mine ? "your email" : "your Admin email") + " to confirm the change.</p>" +
+    '<button type="button" class="btn" data-acct="pw-request">Send verification code</button>' +
+    '<div class="code-step" data-step="pw" hidden><label>6-digit code<input name="pwCode" inputmode="numeric" maxlength="6"></label>' +
+    '<button type="button" class="btn" data-acct="pw-confirm">Confirm new password</button></div>' +
     "</details>" +
 
     '<details><summary>Change ' + who + " email</summary>" +
-      '<div class="fgrid">' +
-        '<label>New email <small>(Gmail, Yahoo or Outlook)</small><input type="email" name="newEmail"></label>' +
-        '<label>' + (mine ? "Current password" : "YOUR Admin password") + '<input type="password" name="emailPassword" autocomplete="current-password"></label>' +
-      "</div>" +
-      '<p class="muted note">A 6-digit code will be sent to the NEW email, to make sure it is real.</p>' +
-      '<button type="button" class="btn" data-acct="email-request">Send verification code</button>' +
-      '<div class="code-step" data-step="email" hidden><label>6-digit code<input name="emailCode" inputmode="numeric" maxlength="6"></label>' +
-      '<button type="button" class="btn" data-acct="email-confirm">Confirm new email</button></div>' +
+    '<div class="fgrid">' +
+    '<label>New email<input type="email" name="newEmail" autocomplete="off"></label>' +
+    '<label>' + (mine ? "Current password" : "YOUR Admin password") + '<input type="password" name="emailPassword" autocomplete="current-password"></label>' +
+    "</div>" +
+    '<p class="muted note">A 6-digit code will be sent to the NEW email, to make sure it is real.</p>' +
+    '<button type="button" class="btn" data-acct="email-request">Send verification code</button>' +
+    '<div class="code-step" data-step="email" hidden><label>6-digit code<input name="emailCode" inputmode="numeric" maxlength="6"></label>' +
+    '<button type="button" class="btn" data-acct="email-confirm">Confirm new email</button></div>' +
     "</details>" +
     '<div class="err acct-msg" role="alert"></div>' +
     "</div>";
@@ -181,6 +185,7 @@ RENDER.account = function () {
     if (cashier) cards.push(accountCard(cashier, false));
   }
   $("accountCards").innerHTML = '<section class="row r2">' + cards.join("") + "</section>";
+  Photo.show();                                   // the profile photo in "My account"
 };
 
 function setupAccount() {
@@ -269,8 +274,8 @@ function setupFeedback() {
     // only length checks: reports must allow "?", "!" and pasted error messages
     var problem = !feedback.type ? "Choose what kind of problem it is."
       : feedback.subject.length < 3 ? "Write a short subject (at least 3 characters)."
-      : feedback.message.length < 5 ? "Describe what happened (at least 5 characters)."
-      : "";
+        : feedback.message.length < 5 ? "Describe what happened (at least 5 characters)."
+          : "";
     err.classList.remove("ok");
     if (problem) { err.textContent = problem; return; }
 
@@ -295,6 +300,7 @@ function updateAccount(u) {
   if (u.id === CURRENT_USER.id) {
     CURRENT_USER = u;
     $("whoName").textContent = u.name;
+    $("whoEmail").textContent = u.email || "";
   }
   ACCOUNTS = ACCOUNTS.map(function (a) { return a.id === u.id ? Object.assign({}, a, u) : a; });
 }
@@ -304,13 +310,13 @@ function loadSecurityLog() {
     var securityLogBody = $("securityLogBody");
     if (securityLogBody) {
       securityLogBody.innerHTML = r.logs && r.logs.length ? r.logs.map(function (log) {
-        var eventLabel = log.event === "password_reset" ? "🔑 Password Reset" : 
-                         log.event === "password_change" ? "🔐 Password Changed" :
-                         log.event === "login" ? "✅ Login" :
-                         log.event === "failed_login" ? "❌ Failed Login" :
-                         log.event === "account_locked" ? "🔒 Account Locked" : log.event;
-        return "<tr><td>" + esc(log.full_name) + "</td><td>" + eventLabel + "</td><td>" + esc(log.details || "—") + "</td><td>" + 
-               fmtDate(log.logged_at.split(" ")[0]) + " " + log.logged_at.split(" ")[1] + "</td></tr>";
+        var eventLabel = log.event === "password_reset" ? "🔑 Password Reset" :
+          log.event === "password_change" ? "🔐 Password Changed" :
+            log.event === "login" ? "✅ Login" :
+              log.event === "failed_login" ? "❌ Failed Login" :
+                log.event === "account_locked" ? "🔒 Account Locked" : log.event;
+        return "<tr><td>" + esc(log.full_name) + "</td><td>" + eventLabel + "</td><td>" + esc(log.details || "—") + "</td><td>" +
+          fmtDate(log.logged_at.split(" ")[0]) + " " + log.logged_at.split(" ")[1] + "</td></tr>";
       }).join("") : '<tr><td colspan="4" class="muted">No security events in the last 30 days.</td></tr>';
     }
   }).catch(function (err) {

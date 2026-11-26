@@ -73,7 +73,7 @@ var MapPicker = (function () {
     if (!a) return fallback || "";
     var street = [a.house_number, a.road || a.pedestrian || a.footway].filter(Boolean).join(" ");
     var parts = [street, a.neighbourhood || a.quarter || a.hamlet, a.suburb || a.village, a.city_district,
-                 a.city || a.town || a.municipality].filter(Boolean);
+      a.city || a.town || a.municipality].filter(Boolean);
     var seen = {}, out = [];
     parts.forEach(function (p) { if (!seen[p]) { seen[p] = 1; out.push(p); } });
     return out.length ? out.join(", ") : (fallback || "");

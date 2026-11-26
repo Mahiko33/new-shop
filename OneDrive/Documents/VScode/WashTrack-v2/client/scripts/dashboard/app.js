@@ -50,6 +50,8 @@ function applyRole() {
   document.body.classList.toggle("is-cashier", !isAdmin());
   $("whoName").textContent = CURRENT_USER.name;
   $("whoRole").textContent = CURRENT_USER.role;
+  $("whoEmail").textContent = CURRENT_USER.email || "";
+  Photo.show();                                  // my own profile photo (photo.js)
 }
 
 // ===================== BUTTONS THAT CALL THE SERVER =====================
@@ -78,27 +80,27 @@ document.addEventListener("click", async function (e) {
 
     var html = '<div style="padding: 10px 0;">' +
       '<div style="margin-bottom: 16px;">' +
-        '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Customer Name</div>' +
-        '<div style="font-size: 1.1rem; font-weight: 700;">' + esc(customer) + '</div>' +
+      '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Customer Name</div>' +
+      '<div style="font-size: 1.1rem; font-weight: 700;">' + esc(customer) + '</div>' +
       '</div>' +
       '<div style="margin-bottom: 16px;">' +
-        '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Mobile Number</div>' +
-        '<div style="font-size: 1rem;">' + esc(phone) + '</div>' +
+      '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Mobile Number</div>' +
+      '<div style="font-size: 1rem;">' + esc(phone) + '</div>' +
       '</div>' +
       '<div style="margin-bottom: 16px;">' +
-        '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Total Orders</div>' +
-        '<div style="font-size: 1rem; font-weight: 700;">' + totalOrders + ' order' + (totalOrders !== 1 ? 's' : '') + '</div>' +
+      '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Total Orders</div>' +
+      '<div style="font-size: 1rem; font-weight: 700;">' + totalOrders + ' order' + (totalOrders !== 1 ? 's' : '') + '</div>' +
       '</div>' +
       '<div style="margin-bottom: 16px;">' +
-        '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Total Spent</div>' +
-        '<div style="font-size: 1.2rem; font-weight: 700; color: var(--teal);">' + peso2(totalSpent) + '</div>' +
+      '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Total Spent</div>' +
+      '<div style="font-size: 1.2rem; font-weight: 700; color: var(--teal);">' + peso2(totalSpent) + '</div>' +
       '</div>';
 
     if (lastOrder) {
       html += '<div style="margin-bottom: 16px;">' +
         '<div style="font-size: 0.85rem; color: var(--muted); margin-bottom: 4px;">Last Order</div>' +
         '<div style="font-size: 0.95rem;">' + lastOrder.id + ' · ' + fmtDate(lastOrder.date) + '</div>' +
-      '</div>';
+        '</div>';
     }
 
     if (custTransactions.length > 0) {
@@ -109,7 +111,7 @@ document.addEventListener("click", async function (e) {
         html += '<li style="padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 0.9rem;">' +
           '<div style="font-weight: 700;">' + t.id + ' · ' + peso2(t.total) + '</div>' +
           '<div style="color: var(--muted); font-size: 0.85rem;">' + fmtDate(t.date) + ' · ' + esc(t.service) + '</div>' +
-        '</li>';
+          '</li>';
       });
       html += '</ul></div>';
     }
@@ -137,7 +139,7 @@ document.addEventListener("click", async function (e) {
       b.disabled = true;
       run(api("POST", "/api/transactions/" + enc + "/advance"), function (r) {
         return r.sms ? "<b>Finished. SMS to " + r.sms.phone + "</b> (" + esc(r.sms.status) + ")<br>" + esc(r.sms.message)
-                     : "<b>" + id + "</b> is now In progress.";
+          : "<b>" + id + "</b> is now In progress.";
       });
       break;
     case "claim":
@@ -167,18 +169,22 @@ document.addEventListener("click", async function (e) {
     case "history":
       try {
         var h = await api("GET", "/api/transactions/" + enc + "/history");
-        await modal({ title: "History of " + id, cancel: false, ok: "Close",
+        await modal({
+          title: "History of " + id, cancel: false, ok: "Close",
           html: h.log.length ? '<ul class="hist">' + h.log.map(function (x) {
             return "<li><b>" + esc(x.action) + "</b> · " + esc(x.at) + " · " + esc(x.who) + (x.details ? '<br><span class="muted">' + esc(x.details) + "</span>" : "") + "</li>";
-          }).join("") + "</ul>" : '<p class="muted">No changes recorded for this order (sample data).</p>' });
+          }).join("") + "</ul>" : '<p class="muted">No changes recorded for this order (sample data).</p>'
+        });
       } catch (ex) { toast("⚠ " + esc(ex.message), "bad"); }
       break;
     case "send":
       run(api("POST", "/api/deliveries/" + enc + "/send"), "<b>" + id + "</b> is out for delivery with " + esc(t.delivery.staff) + ".");
       break;
     case "delivered":
-      if (!(await modal({ title: "Mark " + id + " as delivered?", html: "<p>" + esc(t.customer) + " · " + peso2(t.total) +
-        (b.dataset.method ? " · paid by <b>" + esc(b.dataset.method) + "</b>" : " · already paid (" + esc(t.payment) + ")") + "</p>", ok: "Yes, delivered" }))) return;
+      if (!(await modal({
+        title: "Mark " + id + " as delivered?", html: "<p>" + esc(t.customer) + " · " + peso2(t.total) +
+          (b.dataset.method ? " · paid by <b>" + esc(b.dataset.method) + "</b>" : " · already paid (" + esc(t.payment) + ")") + "</p>", ok: "Yes, delivered"
+      }))) return;
       run(api("POST", "/api/deliveries/" + enc + "/delivered", { method: b.dataset.method }),
         "<b>" + id + "</b> delivered by " + esc(t.delivery.staff) + ".");
       break;
@@ -250,7 +256,7 @@ function setupDragAndDrop() {
         this.dataset.card = tempCard;
         this.style.borderColor = "";
         this.style.borderWidth = "1px";
-        try { localStorage.setItem("washtrack-dashboard-layout", "customized"); } catch (e) {}
+        try { localStorage.setItem("washtrack-dashboard-layout", "customized"); } catch (e) { }
       }
     });
   });
@@ -259,7 +265,7 @@ function setupDragAndDrop() {
 if ($("page-dashboard")) {
   setTimeout(setupDragAndDrop, 100);
   $("resetLayout").addEventListener("click", function () {
-    try { localStorage.removeItem("washtrack-dashboard-layout"); } catch (e) {}
+    try { localStorage.removeItem("washtrack-dashboard-layout"); } catch (e) { }
     location.reload();
   });
 }
@@ -290,10 +296,12 @@ $("logout").addEventListener("click", async function (e) {
 // ===================== DARK / LIGHT THEME =====================
 // The choice is remembered in this browser.
 var THEME_KEY = "washtrack-theme";
+var SUN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+var MOON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
 function currentTheme() { return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"; }
 function showThemeButton() {
   var light = currentTheme() === "light";
-  $("themeBtn").innerHTML = light ? "☾ Dark" : "☀ Light";
+  $("themeBtn").innerHTML = light ? MOON_ICON : SUN_ICON;
   $("themeBtn").title = light ? "Switch to dark theme" : "Switch to light theme";
   $("themeBtn").setAttribute("aria-label", $("themeBtn").title);
 }
@@ -307,9 +315,43 @@ $("themeBtn").addEventListener("click", function () {
 });
 showThemeButton();
 
+// ===================== ACCOUNT MENU (avatar ⌄ at the top right) =====================
+function showWhoMenu(show) {
+  $("whoMenu").hidden = !show;
+  $("whoBtn").setAttribute("aria-expanded", String(show));
+}
+$("whoBtn").addEventListener("click", function () { showWhoMenu($("whoMenu").hidden); });
+$("whoLogout").addEventListener("click", function () { showWhoMenu(false); $("logout").click(); });   // same "Log out?" question
+document.addEventListener("click", function (e) {
+  if (!$("whoMenu").hidden && !e.target.closest("#whoBtn") && !e.target.closest("#whoMenu .who-card")) showWhoMenu(false);
+});
+document.addEventListener("keydown", function (e) {
+  if (e.key === "Escape" && !$("whoMenu").hidden) { showWhoMenu(false); $("whoBtn").focus(); }
+});
+
 function showStatus(message) {
   $("status").textContent = message;
   $("status").hidden = !message;
+}
+
+// ===================== LOADING SCREEN =====================
+// It is in the page from the very start (dashboard.html). It goes away when the records
+// are loaded AND it has been up for at least SPLASH_MIN_MS (performance.now() counts from
+// the moment the page started opening).
+var SPLASH_MIN_MS = 3000;
+function hideSplash() {
+  setTimeout(function () {
+    $("splashMsg").textContent = "Ready.";
+    document.querySelector(".app").inert = false;
+    $("splash").classList.add("done");                       // fades out
+    setTimeout(function () { $("splash").hidden = true; }, 500);
+  }, Math.max(0, SPLASH_MIN_MS - performance.now()));
+}
+function splashError(message) {
+  $("splash").classList.add("failed");
+  $("splashLabel").textContent = "Couldn't load";
+  $("splashMsg").textContent = "⚠ " + message;
+  $("splashRetry").hidden = false;
 }
 
 // Get everything from the server first, then draw the pages
@@ -328,6 +370,9 @@ loadAll().then(function () {
   }
   window.addEventListener("hashchange", showPage);
   showPage();
+  Notif.start();                                 // the bell: see notifications.js
+  hideSplash();                                  // the loading screen (at least 3 seconds)
 }).catch(function (ex) {
   showStatus("⚠ " + ex.message);
+  splashError(ex.message);                       // say what went wrong on the loading screen, with "Try again"
 });

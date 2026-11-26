@@ -11,11 +11,14 @@ body {
 
 /* ---------- PAGE (one screen) ---------- */
 .page {
-  position: relative;            /* the starfield (.space) fills this */
+  position: relative;
+  /* the starfield (.space) fills this */
   min-height: 100vh;
   display: grid;
-  place-items: center;           /* centers the card on the screen */
-  padding: 70px 24px 24px;       /* extra top room for the avatar */
+  place-items: center;
+  /* centers the card on the screen */
+  padding: 70px 24px 24px;
+  /* extra top room for the avatar */
   overflow: hidden;
 }
 
@@ -28,7 +31,8 @@ body {
   --shift-y: 0px;
 
   position: relative;
-  z-index: 1;                    /* above the stars */
+  z-index: 1;
+  /* above the stars */
   translate: var(--shift-x) var(--shift-y);
   width: 100%;
   max-width: 390px;
@@ -79,7 +83,8 @@ body {
   border: 1px solid #1965c9;
   border-radius: 8px;
   font-size: 1rem;
-  background: #fff;              /* keeps the fields white in every browser */
+  background: #fff;
+  /* keeps the fields white in every browser */
   color: #14262b;
 }
 
@@ -102,8 +107,14 @@ body {
 }
 
 /* show / hide password */
-.pw { position: relative; }
-.pw input { padding-right: 72px; }
+.pw {
+  position: relative;
+}
+
+.pw input {
+  padding-right: 72px;
+}
+
 .toggle {
   position: absolute;
   right: 4px;
@@ -117,7 +128,10 @@ body {
   font-size: 0.85rem;
   cursor: pointer;
 }
-.toggle:hover { text-decoration: underline; }
+
+.toggle:hover {
+  text-decoration: underline;
+}
 
 .error {
   color: #b3261e;
@@ -125,7 +139,10 @@ body {
   min-height: 1.2em;
   margin: -4px 0 10px;
 }
-.error.ok { color: #1f7a4d; }
+
+.error.ok {
+  color: #1f7a4d;
+}
 
 /* small help text under a field */
 .hint {
@@ -135,8 +152,18 @@ body {
 }
 
 /* "Forgot password?" and other text buttons */
-.forgot-row { display: flex; justify-content: flex-end; gap: 16px; margin: -8px 0 12px; }
-.forgot-row.center { justify-content: center; margin: 14px 0 0; }
+.forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin: -8px 0 12px;
+}
+
+.forgot-row.center {
+  justify-content: center;
+  margin: 14px 0 0;
+}
+
 .link-btn {
   background: none;
   border: 0;
@@ -146,14 +173,37 @@ body {
   font-size: 0.85rem;
   cursor: pointer;
 }
-.link-btn:hover { text-decoration: underline; }
-.link-btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.link-btn:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
 
 /* password rules checklist */
-.rules { list-style: none; margin: -8px 0 14px; display: grid; gap: 3px; font-size: 0.8rem; color: #6b7c80; }
-.rules li::before { content: "○ "; }
-.rules li.ok { color: #1f7a4d; }
-.rules li.ok::before { content: "✓ "; }
+.rules {
+  list-style: none;
+  margin: -8px 0 14px;
+  display: grid;
+  gap: 3px;
+  font-size: 0.8rem;
+  color: #6b7c80;
+}
+
+.rules li::before {
+  content: "○ ";
+}
+
+.rules li.ok {
+  color: #1f7a4d;
+}
+
+.rules li.ok::before {
+  content: "✓ ";
+}
 
 .btn {
   width: 100%;
@@ -166,10 +216,25 @@ body {
   border-radius: 8px;
   cursor: pointer;
 }
-.btn:hover { background: #4338ca; }
-.btn:disabled { opacity: 0.6; cursor: wait; }
-.btn:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.toggle:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+
+.btn:hover {
+  background: #4338ca;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.btn:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
 
 .shop {
   margin-top: 20px;
@@ -179,10 +244,19 @@ body {
 }
 
 @keyframes fadeUp {
-  from { opacity: 0; transform: translateY(24px); }
-  to   { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .login-form { animation: none; }
+  .login-form {
+    animation: none;
+  }
 }

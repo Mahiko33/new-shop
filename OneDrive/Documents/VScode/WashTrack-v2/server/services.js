@@ -62,21 +62,66 @@ async function bootstrap(user) {
   const isAdmin = user.role === "Admin";
   const from = isAdmin ? (new Date().getFullYear() - 1) + "-01-01" : addDays(today, -60);
 
-  const [priceList, settings, staff, tx, exp, appt, inc, accounts] = await Promise.all([
+  const [priceList, settings, staff, tx, exp, appt, inc, accounts, myPhoto] = await Promise.all([
     r.priceList(), r.getSettings(), r.listStaff(),
     r.transactionsSince(from, isAdmin ? { includeDeleted: true } : { orNotReleased: true }),
     isAdmin ? r.expensesSince(from) : Promise.resolve([]),
     r.appointmentsBetween(addDays(today, -30), addDays(today, 60)),
     r.incidentsSince(isAdmin ? from : addDays(today, -60)),
-    isAdmin ? r.listUsers() : Promise.resolve([])
+    isAdmin ? r.listUsers() : Promise.resolve([]),
+    r.photoVersion(user.id).catch(() => null)          // no photo yet (or the database update isn't done yet)
   ]);
   return {
     settings: {
       shop: SHOP, ...priceList, ...settings, staff: staff.filter((s) => s.active).map((s) => s.name),
       categories: CATEGORIES, returnReasons: RETURN_REASONS
     },
-    staffList: staff, accounts, tx, exp, appt, inc
+    staffList: staff, accounts, tx, exp, appt, inc, myPhoto
   };
+}
+
+// =====================================================================
+// Profile photo (each person's own picture, top right). The page makes it a
+// small square picture first; the server checks it really is a JPG, PNG or WebP.
+// =====================================================================
+const PHOTO_MAX = 80 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PHOTO_UPDATE = "Profile photos need a small database update. Open server/database/update-2026-11.sql " +
+  "in SQL Server Management Studio, press Execute (F5), then try again.";
+
+function readPhoto(dataUrl) {
+  const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(dataUrl || ""));
+  if (!m) throw new AppError(400, "Choose a JPG, PNG or WebP picture.");
+  const bytes = Buffer.from(m[2], "base64");
+  const real = m[1] === "jpeg" ? bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+    : m[1] === "png" ? bytes.subarray(0, 8).equals(PNG_SIGNATURE)
+    : bytes.subarray(0, 4).toString("latin1") === "RIFF" && bytes.subarray(8, 12).toString("latin1") === "WEBP";
+  if (!real) throw new AppError(400, "That file isn't a picture.");
+  if (bytes.length > PHOTO_MAX) throw new AppError(413, "The picture is too big. Choose a smaller one.");
+  return { type: "image/" + m[1], bytes };
+}
+async function photoDb(work) {
+  try {
+    return await work();
+  } catch (err) {
+    if (/Invalid object name 'user_photos'/i.test(err.message || "")) throw new AppError(503, PHOTO_UPDATE);
+    throw err;
+  }
+}
+async function getPhoto(user) {
+  const r = await repo();
+  return photoDb(() => r.getPhoto(user.id));
+}
+async function savePhoto(user, dataUrl) {
+  const p = readPhoto(dataUrl);
+  const r = await repo();
+  await photoDb(() => r.savePhoto(user.id, p.type, p.bytes));
+  return { photo: await r.photoVersion(user.id) };
+}
+async function deletePhoto(user) {
+  const r = await repo();
+  await photoDb(() => r.deletePhoto(user.id));
+  return { photo: null };
 }
 
 // =====================================================================
@@ -560,6 +605,119 @@ function emailDeveloper(id, f, user) {
   sendMail(to, "[Wash Track] " + f.type + ": " + f.subject.replace(/\s+/g, " "), text).catch(() => {});
 }
 
+// =====================================================================
+// Notifications (the bell at the top right): every change to an order,
+// newest first. Built from transaction_log, so anything logged shows up.
+// =====================================================================
+const pesoIn = (n) => {                     // "1,250.50" -> "₱1,250.50", "5,810.00" -> "₱5,810"
+  const v = Number(String(n).replace(/,/g, ""));
+  return "₱" + v.toLocaleString("en-PH", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 });
+};
+const moneyIn = (text) => {                 // first "P5,810.00" in the history -> "₱5,810"
+  const m = /P([\d,]+(?:\.\d+)?)/.exec(text || "");
+  return m ? pesoIn(m[1]) : "";
+};
+const prettyChanges = (text) => String(text || "")
+  .replace(/P([\d,]+(?:\.\d+)?)/g, (s, n) => pesoIn(n))
+  .replace(/ -> /g, " → ");
+const sentence = (s) => String(s).replace(/[.\s]+$/, "") + ".";
+
+function describeLog(n, user) {
+  const id = "#" + n.txId, d = n.details || "";
+  const byMe = n.userId === user.id;
+  const by = !byMe && n.byRole ? " by the " + n.byRole : "";
+  let m, kind = "info", title = n.action, text = sentence("Order " + id + (d ? ": " + prettyChanges(d) : ""));
+
+  if (n.action === "Created") {
+    const total = moneyIn(d);
+    kind = "success"; title = "Transaction Saved";
+    text = "Transaction " + id + (n.customer ? " for " + n.customer : "") + (total ? " (" + total + ")" : "") +
+      " has been saved" + by + "." + (/Not yet paid/.test(d) ? " Not paid yet." : "");
+  } else if (n.action === "Payment") {
+    m = /by (\w+)$/.exec(d);
+    kind = "success"; title = "Payment Received";
+    text = (moneyIn(d) || "Payment") + " paid" + (m ? " by " + m[1] : "") + " for " + id + by + ".";
+  } else if (n.action === "Status") {
+    if (/-> In progress/.test(d)) {
+      title = "Order In Progress"; text = "Order " + id + (by ? " was started" + by : " is now in progress") + ".";
+    } else if (/-> Finished/.test(d)) {
+      kind = "success"; title = "Order Finished";
+      text = "Order " + id + " is ready." + (/SMS/.test(d) ? " SMS sent to the customer." : "");
+    } else if (/Claimed/.test(d)) {
+      kind = "success"; title = "Order Claimed"; text = "Order " + id + " was picked up by the customer.";
+    }
+  } else if (n.action === "Delivery") {
+    if ((m = /^Assigned to (.+)$/.exec(d))) {
+      title = "Delivery Assigned";
+      text = m[1] === "nobody" ? "Delivery " + id + " has no staff assigned now." : "Delivery " + id + " was assigned to " + m[1] + by + ".";
+    } else if ((m = /^Out for delivery with (.+)$/.exec(d))) {
+      title = "New Delivery"; text = "Delivery " + id + " is on the way with " + m[1] + ".";
+    } else if ((m = /^Delivered by ([^,]+)(, paid .+ by (\w+))?$/.exec(d))) {
+      kind = "success"; title = "Order Delivered";
+      text = "Delivery " + id + " was delivered by " + m[1] + "." + (m[2] ? " Paid " + moneyIn(m[2]) + " by " + m[3] + "." : "");
+    } else if ((m = /^Returned for re-cleaning: (.+)$/.exec(d))) {
+      kind = "warning"; title = "Delivery Returned"; text = sentence("Delivery " + id + " came back for re-cleaning: " + m[1]);
+    }
+  } else if (n.action === "Edited") {
+    const changes = prettyChanges(d);
+    title = "Transaction Edited";
+    text = "Transaction " + id + " was edited" + by + "." + (changes ? " " + sentence(changes.charAt(0).toUpperCase() + changes.slice(1)) : "");
+  } else if (n.action === "Deleted") {
+    kind = "warning"; title = "Transaction Deleted";
+    text = "Transaction " + id + " was deleted" + by + "." + (d ? " " + sentence(d) : "");
+  }
+  return {
+    id: n.id, txId: n.txId, kind, title, text, at: n.at, ageSec: Math.max(0, n.ageSec),
+    who: n.byName ? n.byName + " (" + n.byRole + ")" : "System", byMe, deleted: !!n.deleted, read: !!n.isRead
+  };
+}
+
+// "read" and "deleted" are kept in two small tables made by update-2026-11.sql
+const NOTIF_UPDATE = "The notifications need a small database update. Open server/database/update-2026-11.sql " +
+  "in SQL Server Management Studio, press Execute (F5), then reload this page.";
+async function notifDb(work) {
+  try {
+    return await work();
+  } catch (err) {
+    if (/Invalid object name 'notification_(state|marks)'/i.test(err.message || "")) throw new AppError(503, NOTIF_UPDATE);
+    throw err;
+  }
+}
+function notifId(value) {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id < 1) throw new AppError(400, "Unknown notification.");
+  return id;
+}
+
+// the newest notifications for this person (limit = how many), with how many are unread
+async function notifications(user, limitInput) {
+  const limit = Math.min(Math.max(parseInt(limitInput, 10) || 10, 1), 100);
+  const r = await repo();
+  const res = await notifDb(() => r.notifications(user.id, limit));
+  return { items: res.rows.map((n) => describeLog(n, user)), unread: res.unread, latestId: res.latestId };
+}
+
+async function markNotificationRead(user, idInput) {
+  const id = notifId(idInput), r = await repo();
+  if (!(await notifDb(() => r.setNotifState(user.id, id, "is_read")))) throw new AppError(404, "That notification doesn't exist anymore.");
+  return notifDb(() => r.notifCounts(user.id));
+}
+
+// hides the notification for this person only; the order's history is kept
+async function deleteNotification(user, idInput) {
+  const id = notifId(idInput), r = await repo();
+  if (!(await notifDb(() => r.setNotifState(user.id, id, "is_deleted")))) throw new AppError(404, "That notification doesn't exist anymore.");
+  return notifDb(() => r.notifCounts(user.id));
+}
+
+// upto = the newest notification the page has shown (so one that just arrived stays unread)
+async function markAllNotificationsRead(user, uptoInput) {
+  const upto = /^\d{1,9}$/.test(String(uptoInput == null ? "" : uptoInput)) ? Number(uptoInput) : 2147483647;
+  const r = await repo();
+  await notifDb(() => r.markAllNotifRead(user.id, upto));
+  return notifDb(() => r.notifCounts(user.id));
+}
+
 // The status list on All Transactions: one step forward, through the same rules as the buttons
 // (Finished sends the SMS; Released needs a paid pickup order). Cancelling is done with Delete.
 const NEXT_STATUS = { "Pending": "In progress", "In progress": "Finished", "Finished": "Released" };
@@ -580,5 +738,6 @@ module.exports = {
   advanceOrder, claimOrder, recordPayment, updateTransactionStatus,
   assignDelivery, sendOut, markDelivered, markReturned,
   assignPickup, cancelAppointment, createExpense, updateSettings, addStaff, setStaffActive,
-  submitFeedback
+  submitFeedback, notifications, markNotificationRead, deleteNotification, markAllNotificationsRead,
+  getPhoto, savePhoto, deletePhoto
 };

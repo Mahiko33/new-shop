@@ -127,9 +127,9 @@ function setupTxForm() {
   });
   refreshTxPrices();
   fillStaffSelect();
+  // known customers: typing a past customer's full name fills in their mobile number (no dropdown list)
   var names = {};
   DB.tx.forEach(function (t) { names[t.customer] = t.phone; });
-  $("customerList").innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join("");
 
   // + / − buttons
   f.addEventListener("click", function (e) {

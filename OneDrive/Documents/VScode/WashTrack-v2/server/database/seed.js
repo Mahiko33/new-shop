@@ -124,6 +124,10 @@ async function seedSampleData(pool, userIds, staffIds) {
   const cashierId = userIds.Cashier, adminId = userIds.Admin;
 
   console.log("Removing old orders, customers and expenses...");
+  // the bell's read / deleted marks belong to the old history (these tables come from update-2026-11.sql)
+  await pool.request().query(
+    `IF OBJECT_ID('dbo.notification_state', 'U') IS NOT NULL DELETE FROM notification_state;
+     IF OBJECT_ID('dbo.notification_marks', 'U') IS NOT NULL DELETE FROM notification_marks;`);
   for (const t of ["transaction_log", "verification_codes", "sms_log", "incidents", "deliveries", "appointments", "transactions", "expenses", "customers"]) {
     await pool.request().query(`DELETE FROM ${t}`);
   }

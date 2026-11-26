@@ -81,6 +81,26 @@ function makeRepo(runner) {
     inc: ["incidents", "incident_id"], exp: ["expenses", "expense_id"]
   };
 
+  // ---------- the bell: what each person has read / deleted ----------
+  // Everything up to read_upto is read ("Mark all as read"). The first time, anything older than a day counts as read.
+  async function notifReadUpto(userId) {
+    const rows = await query(
+      `INSERT INTO notification_marks (user_id, read_upto)
+       SELECT @userId, ISNULL((SELECT MAX(log_id) FROM transaction_log WHERE logged_at < DATEADD(DAY, -1, SYSDATETIME())), 0)
+       WHERE NOT EXISTS (SELECT 1 FROM notification_marks WITH (UPDLOCK, HOLDLOCK) WHERE user_id = @userId);
+       SELECT read_upto FROM notification_marks WHERE user_id = @userId`, { userId });
+    return rows[0].read_upto;
+  }
+  async function notifCounts(userId) {
+    const upto = await notifReadUpto(userId);
+    const row = (await query(
+      `SELECT (SELECT COUNT(*) FROM transaction_log l
+               LEFT JOIN notification_state s ON s.user_id = @userId AND s.log_id = l.log_id
+               WHERE l.log_id > @upto AND ISNULL(s.is_read, 0) = 0 AND ISNULL(s.is_deleted, 0) = 0) AS unread,
+              (SELECT ISNULL(MAX(log_id), 0) FROM transaction_log) AS latestId`, { userId, upto }))[0];
+    return { upto, unread: row.unread, latestId: row.latestId };
+  }
+
   return {
     query,
 
@@ -112,6 +132,26 @@ function makeRepo(runner) {
       const params = { id };
       const sets = setClause({ name: "full_name", email: "email", passwordHash: "password_hash" }, fields, params);
       if (sets.length) await query(`UPDATE users SET ${sets.join(", ")} WHERE user_id = @id`, params);
+    },
+    // =================== profile photos (each person's own picture, top right) ===================
+    async photoVersion(userId) {             // changes every time the photo changes (it goes in the photo's address)
+      const rows = await query("SELECT CONVERT(varchar(23), updated_at, 126) AS v FROM user_photos WHERE user_id = @userId", { userId });
+      return rows[0] ? rows[0].v : null;
+    },
+    async getPhoto(userId) {
+      const rows = await query("SELECT content_type, image FROM user_photos WHERE user_id = @userId", { userId });
+      return rows[0] || null;
+    },
+    async savePhoto(userId, contentType, image) {
+      await query(
+        `MERGE user_photos WITH (HOLDLOCK) AS p
+         USING (SELECT @userId AS user_id) AS v ON p.user_id = v.user_id
+         WHEN MATCHED THEN UPDATE SET content_type = @contentType, image = @image, updated_at = SYSDATETIME()
+         WHEN NOT MATCHED THEN INSERT (user_id, content_type, image) VALUES (@userId, @contentType, @image);`,
+        { userId, contentType, image });
+    },
+    async deletePhoto(userId) {
+      await query("DELETE FROM user_photos WHERE user_id = @userId", { userId });
     },
     async emailInUse(email, exceptId) {
       const rows = await query("SELECT 1 AS x FROM users WHERE email = @email AND user_id <> @exceptId",
@@ -216,6 +256,48 @@ function makeRepo(runner) {
     },
     async txLog(txId) {
       return [];
+    },
+    // the bell: newest changes to orders for this person (ones they deleted are left out), read or not
+    async notifications(userId, limit) {
+      const counts = await notifCounts(userId);
+      const rows = await query(
+        `SELECT TOP (@limit) l.log_id AS id, l.tx_id AS txId, l.action, ISNULL(l.details, '') AS details,
+                l.user_id AS userId, ISNULL(u.full_name, '') AS byName, ISNULL(u.role, '') AS byRole,
+                CONVERT(varchar(19), l.logged_at, 120) AS at, DATEDIFF(SECOND, l.logged_at, SYSDATETIME()) AS ageSec,
+                ISNULL(c.full_name, '') AS customer, ISNULL(t.is_deleted, 0) AS deleted,
+                CASE WHEN l.log_id <= @upto OR s.is_read = 1 THEN 1 ELSE 0 END AS isRead
+         FROM transaction_log l
+         LEFT JOIN notification_state s ON s.user_id = @userId AND s.log_id = l.log_id
+         LEFT JOIN users u ON u.user_id = l.user_id
+         LEFT JOIN transactions t ON t.tx_id = l.tx_id
+         LEFT JOIN customers c ON c.customer_id = t.customer_id
+         WHERE ISNULL(s.is_deleted, 0) = 0
+         ORDER BY l.log_id DESC`, { limit, userId, upto: counts.upto });
+      return { rows, unread: counts.unread, latestId: counts.latestId };
+    },
+    notifCounts,
+    // one notification marked read or deleted for this person. `field` comes from the code, never from the page.
+    // Returns false when there is no such notification.
+    async setNotifState(userId, logId, field) {
+      const col = field === "is_deleted" ? "is_deleted" : "is_read";
+      const rows = await query(
+        `MERGE notification_state WITH (HOLDLOCK) AS s
+         USING (SELECT @userId AS user_id, log_id FROM transaction_log WHERE log_id = @logId) AS v
+            ON s.user_id = v.user_id AND s.log_id = v.log_id
+         WHEN MATCHED THEN UPDATE SET ${col} = 1, updated_at = SYSDATETIME()
+         WHEN NOT MATCHED THEN INSERT (user_id, log_id, ${col}) VALUES (v.user_id, v.log_id, 1)
+         OUTPUT $action AS done;`, { userId, logId });
+      return rows.length > 0;
+    },
+    // "Mark all as read": everything up to `upto` (the newest one the page has shown) is read
+    async markAllNotifRead(userId, upto) {
+      await notifReadUpto(userId);
+      await query(
+        `DECLARE @newest INT = (SELECT ISNULL(MAX(log_id), 0) FROM transaction_log);
+         DECLARE @to INT = CASE WHEN @upto < @newest THEN @upto ELSE @newest END;
+         UPDATE notification_marks SET read_upto = @to, updated_at = SYSDATETIME() WHERE user_id = @userId AND read_upto < @to;
+         DELETE FROM notification_state WHERE user_id = @userId AND is_deleted = 0
+           AND log_id <= (SELECT read_upto FROM notification_marks WHERE user_id = @userId);`, { userId, upto });
     },
     async expensesSince(fromDate) {
       return (await query(EXP_SELECT + " WHERE expense_date >= @from", { from: fromDate })).map(toExp);
