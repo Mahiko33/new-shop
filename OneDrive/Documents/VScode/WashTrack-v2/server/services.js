@@ -62,21 +62,22 @@ async function bootstrap(user) {
   const isAdmin = user.role === "Admin";
   const from = isAdmin ? (new Date().getFullYear() - 1) + "-01-01" : addDays(today, -60);
 
-  const [priceList, settings, staff, tx, exp, appt, inc, accounts, myPhoto] = await Promise.all([
+  const [priceList, settings, staff, tx, exp, appt, inc, accounts, myPhoto, photos] = await Promise.all([
     r.priceList(), r.getSettings(), r.listStaff(),
     r.transactionsSince(from, isAdmin ? { includeDeleted: true } : { orNotReleased: true }),
     isAdmin ? r.expensesSince(from) : Promise.resolve([]),
     r.appointmentsBetween(addDays(today, -30), addDays(today, 60)),
     r.incidentsSince(isAdmin ? from : addDays(today, -60)),
     isAdmin ? r.listUsers() : Promise.resolve([]),
-    r.photoVersion(user.id).catch(() => null)          // no photo yet (or the database update isn't done yet)
+    r.photoVersion(user.id).catch(() => null),         // no photo yet (or the database update isn't done yet)
+    isAdmin ? r.photoVersions().catch(() => ({})) : Promise.resolve({})   // the Admin also sees the Cashier's photo
   ]);
   return {
     settings: {
       shop: SHOP, ...priceList, ...settings, staff: staff.filter((s) => s.active).map((s) => s.name),
       categories: CATEGORIES, returnReasons: RETURN_REASONS
     },
-    staffList: staff, accounts, tx, exp, appt, inc, myPhoto
+    staffList: staff, accounts: accounts.map((a) => ({ ...a, photo: photos[a.id] || null })), tx, exp, appt, inc, myPhoto
   };
 }
 
@@ -108,9 +109,20 @@ async function photoDb(work) {
     throw err;
   }
 }
-async function getPhoto(user) {
+// your own photo; the Admin may also see another account's photo (the Cashier's, on My Account)
+async function getPhoto(user, targetInput) {
+  const target = targetInput === undefined || targetInput === "" ? user.id : Number(targetInput);
+  if (!Number.isInteger(target) || target < 1) throw new AppError(400, "Unknown account.");
+  if (target !== user.id && user.role !== "Admin") throw new AppError(403, "Only the Admin account can see other accounts' photos.");
   const r = await repo();
-  return photoDb(() => r.getPhoto(user.id));
+  return photoDb(() => r.getPhoto(target));
+}
+// which photo each account has now (the page checks this to update pictures by itself)
+async function photoVersions(user) {
+  const r = await repo();
+  const all = await photoDb(() => r.photoVersions());
+  if (user.role === "Admin") return { photos: all };
+  return { photos: all[user.id] ? { [user.id]: all[user.id] } : {} };
 }
 async function savePhoto(user, dataUrl) {
   const p = readPhoto(dataUrl);
@@ -739,5 +751,5 @@ module.exports = {
   assignDelivery, sendOut, markDelivered, markReturned,
   assignPickup, cancelAppointment, createExpense, updateSettings, addStaff, setStaffActive,
   submitFeedback, notifications, markNotificationRead, deleteNotification, markAllNotificationsRead,
-  getPhoto, savePhoto, deletePhoto
+  getPhoto, savePhoto, deletePhoto, photoVersions
 };

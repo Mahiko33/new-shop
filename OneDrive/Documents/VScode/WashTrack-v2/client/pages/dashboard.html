@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Wash Track System</title>
+  <link rel="icon" type="image/png" href="/images/fronia-logo.png">
   <script>
     try { if (localStorage.getItem("washtrack-theme") === "light") document.documentElement.setAttribute("data-theme", "light"); } catch (e) { }
   </script>
@@ -37,7 +38,7 @@
 
   <div class="app" inert>
     <aside class="side">
-      <div class="brand"><span class="mark">WT</span> Wash Track</div>
+      <div class="brand"><img src="/images/fronia-logo.png" alt="Fronia Laundry" class="brand-logo"> Wash Track</div>
       <p class="grp" data-role="Admin">Overview</p>
       <a href="#dashboard" data-page="dashboard" data-role="Admin">Dashboard</a>
       <p class="grp">Operations</p>
@@ -51,10 +52,7 @@
       <a href="#settings" data-page="settings" data-role="Admin">Settings</a>
       <a href="#account" data-page="account">My Account</a>
       <div class="side-foot">
-        <a href="/pages/login.html" id="logout"><svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M18.36 6.64a9 9 0 1 1-12.73 0M12 2v10" fill="none" stroke="currentColor" stroke-width="2.4"
-              stroke-linecap="round" stroke-linejoin="round" />
-          </svg>Log out</a>
+        <a href="/pages/login.html" id="logout">Log out</a>
       </div>
     </aside>
 
@@ -721,7 +719,7 @@
             <div class="fgrid">
               <label>What kind of problem?
                 <select name="type">
-                  <option value="">Choose…</option>
+                  <option value="" disabled selected hidden>Choose…</option>
                   <option value="Bug">Something isn't working (bug)</option>
                   <option value="Error">An error message appeared</option>
                   <option value="Suggestion">Idea or suggestion</option>
@@ -729,7 +727,7 @@
                 </select></label>
               <label>Where did it happen?
                 <select name="page">
-                  <option value="">Choose…</option>
+                  <option value="" disabled selected hidden>Choose…</option>
                   <option>Dashboard</option>
                   <option>New Transaction</option>
                   <option>All Transactions</option>

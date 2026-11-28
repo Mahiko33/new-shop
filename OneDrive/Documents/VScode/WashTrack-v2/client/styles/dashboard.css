@@ -64,14 +64,14 @@ body {
   margin-bottom: 18px
 }
 
-.mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  font-size: .8rem;
-  background: linear-gradient(135deg, var(--indigo), var(--pink))
+/* the Fronia Laundry logo at the top of the sidebar */
+.brand-logo {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .08), 0 4px 12px rgba(0, 0, 0, .35)
 }
 
 .grp {
@@ -119,13 +119,6 @@ body {
   color: #fff;
   background: rgba(244, 63, 94, .22);
   border-color: rgba(244, 63, 94, .75)
-}
-
-.side a#logout svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-  flex-shrink: 0
 }
 
 html[data-theme="light"] .side a#logout {
@@ -3584,4 +3577,25 @@ html[data-theme="light"] .who-item.danger-text {
   .splash-bars i {
     animation: none
   }
+}
+
+/* =====================================================================
+   "SAVE THIS TRANSACTION?" POP-UP (#modal.tx-review)
+   plain, like the other pop-ups: the order details, then the bill
+   ===================================================================== */
+#modal.tx-review table.sum th {
+  width: 36%
+}
+
+#modal.tx-review .bill {
+  gap: 0
+}
+
+#modal.tx-review .bill .line .muted {
+  margin-left: 4px;
+  font-size: .82rem
+}
+
+#modal.tx-review .err:empty {
+  display: none
 }

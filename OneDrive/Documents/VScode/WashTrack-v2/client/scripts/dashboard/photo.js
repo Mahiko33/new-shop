@@ -12,15 +12,46 @@ var Photo = (function () {
   var MAX_FILE = 15 * 1024 * 1024;        // bigger files are refused before opening them
 
   function url() { return MY_PHOTO ? "/api/account/photo?v=" + encodeURIComponent(MY_PHOTO) : DEFAULT; }
+  // another account's photo (the Admin sees the Cashier's on My Account)
+  function urlFor(id, version) {
+    if (CURRENT_USER && id === CURRENT_USER.id) return url();
+    return version ? "/api/account/photo?user=" + id + "&v=" + encodeURIComponent(version) : DEFAULT;
+  }
+  function setSrc(img, src) {
+    img.onerror = function () { img.onerror = null; img.src = DEFAULT; };
+    if (img.getAttribute("src") !== src) img.src = src;
+  }
 
-  // every picture of "me" on the page, and the Remove buttons
+  // every picture of "me" on the page, other accounts' pictures (data-photo-of="ID"), and the Remove buttons
   function show() {
-    document.querySelectorAll("img.my-photo").forEach(function (img) {
-      img.onerror = function () { img.onerror = null; img.src = DEFAULT; };
-      if (img.getAttribute("src") !== url()) img.src = url();
+    document.querySelectorAll("img.my-photo").forEach(function (img) { setSrc(img, url()); });
+    document.querySelectorAll("img[data-photo-of]").forEach(function (img) {
+      var id = Number(img.dataset.photoOf), a = ACCOUNTS.filter(function (x) { return x.id === id; })[0];
+      setSrc(img, urlFor(id, a && a.photo));
     });
     document.querySelectorAll('[data-photo="remove"]').forEach(function (b) { b.hidden = !MY_PHOTO; });
   }
+
+  // When the Cashier changes (or removes) their photo, the Admin's My Account shows it by itself:
+  // while My Account is open, ask the server every 15 seconds which photo each account has.
+  function checkPhotos() {
+    if (!CURRENT_USER) return;
+    fetch("/api/account/photos", { headers: { Accept: "application/json" } })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (d) {
+        if (!d || !d.photos) return;
+        var changed = false, mine = d.photos[CURRENT_USER.id] || null;
+        if (mine !== MY_PHOTO) { MY_PHOTO = mine; changed = true; }
+        ACCOUNTS.forEach(function (a) {
+          var v = d.photos[a.id] || null;
+          if ((a.photo || null) !== v) { a.photo = v; changed = true; }
+        });
+        if (changed) show();
+      })
+      .catch(function () { /* try again next time */ });
+  }
+  setInterval(function () { if (!document.hidden && window.current === "account") checkPhotos(); }, 15000);
+  window.addEventListener("hashchange", function () { if (location.hash === "#account") checkPhotos(); });
 
   function choose() {
     if (typeof showWhoMenu === "function") showWhoMenu(false);
@@ -150,5 +181,5 @@ var Photo = (function () {
     if (e.target.id === "photoFile") picked(e.target.files && e.target.files[0]);
   });
 
-  return { show: show, url: url };
+  return { show: show, url: url, urlFor: urlFor, check: checkPhotos };
 })();

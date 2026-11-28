@@ -361,19 +361,27 @@ function txBill(o) {
   }, fee);
 }
 
-function billHTML(o, b) {
+// each bill line: [text, amount, name, detail]
+// (text is the one-line form for the bill card; name + detail are shown apart in the review pop-up)
+function billLines(o, b) {
   var p = PRICES[o.service];
-  if (!p) return '<p class="muted">Choose a service to see the bill.</p>';
-  var lines = [[o.service + " — " + b.billed + " " + unitWord(o.service) + " × " + peso(p.rate) +
-    (Number(o.qty) > 0 && b.billed > Number(o.qty) ? " (minimum " + p.min + ")" : ""), b.base]];
-  if (Number(o.hanger)) lines.push(["Coat hangers × " + o.hanger, b.hanger]);
-  if (Number(o.steam)) lines.push(["Steam pressing × " + o.steam, b.steam]);
-  if (o.rush === "yes") lines.push(["Rush order", b.rush]);
+  var baseDetail = b.billed + " " + unitWord(o.service) + " × " + peso(p.rate) +
+    (Number(o.qty) > 0 && b.billed > Number(o.qty) ? " (minimum " + p.min + ")" : "");
+  var lines = [[o.service + " — " + baseDetail, b.base, o.service, baseDetail]];
+  if (Number(o.hanger)) lines.push(["Coat hangers × " + o.hanger, b.hanger, "Coat hangers", o.hanger + " × " + peso(SETTINGS.hanger)]);
+  if (Number(o.steam)) lines.push(["Steam pressing × " + o.steam, b.steam, "Steam pressing", o.steam + " × " + peso(SETTINGS.steam)]);
+  if (o.rush === "yes") lines.push(["Rush order", b.rush, "Rush order", "done first"]);
   if (o.fulfil === "Home delivery") {
-    lines.push([lastQuote && lastQuote.ok ? "Delivery fee (" + lastQuote.km + " km)" : "Delivery fee (pin the address)",
-    lastQuote && lastQuote.ok ? b.delivery : 0]);
+    var quoted = lastQuote && lastQuote.ok;
+    lines.push([quoted ? "Delivery fee (" + lastQuote.km + " km)" : "Delivery fee (pin the address)",
+      quoted ? b.delivery : 0, "Delivery fee", quoted ? lastQuote.km + " km" + (b.delivery ? "" : " · free") : "pin the address"]);
   }
-  return lines.map(function (l) {
+  return lines;
+}
+
+function billHTML(o, b) {
+  if (!PRICES[o.service]) return '<p class="muted">Choose a service to see the bill.</p>';
+  return billLines(o, b).map(function (l) {
     return '<div class="line"><span>' + esc(l[0]) + "</span><b>" + peso2(l[1]) + "</b></div>";
   }).join("") + '<div class="line total"><span>Total</span><b>' + peso2(b.total) + "</b></div>";
 }
@@ -407,18 +415,34 @@ function updateBill() {
     '<p class="muted">' + (o.payment === "Cash" || o.payment === "GCash" ? "Paid · " + o.payment : o.payment === "Unpaid" ? "Pending Payment" : "Payment not chosen yet") + "</p>";
 }
 
+// 09244617235 -> 0924 461 7235 (easier to read back to the customer)
+function fmtMobile(p) {
+  var d = String(p || "").replace(/\D/g, "");
+  return d.length === 11 && d.slice(0, 2) === "09" ? d.slice(0, 4) + " " + d.slice(4, 7) + " " + d.slice(7) : String(p || "");
+}
+
+// has this mobile number ordered before? (only the loaded orders are checked: Admin sees
+// since January last year, staff the last 60 days, so "no" just means "not seen lately")
+function isReturning(phone) {
+  var d = String(phone || "").replace(/\D/g, "");
+  return !!d && activeTx().some(function (t) { return t.id !== editingId && String(t.phone || "").replace(/\D/g, "") === d; });
+}
+
+// the "Save this transaction?" pop-up: who and how, then the bill
 function summaryHTML(o) {
-  var rows = [["Customer", o.customer], ["Mobile", o.phone], ["Service", o.service],
-  ["Weight / count", o.qty + " " + unitWord(o.service)], ["Coat hangers", o.hanger], ["Steam pressing", o.steam],
-  ["Rush order", o.rush === "yes" ? "Yes" : "No"], ["Return by", o.fulfil]];
-  if (o.fulfil === "Home delivery") {
-    rows.push(["Address", o.address], ["House no. / landmark", o.landmark],
-      ["Distance", lastQuote && lastQuote.ok ? lastQuote.km + " km" : "-"], ["Delivery staff", o.staff || "Assign later"]);
-  }
-  rows.push(["Payment", o.payment === "Unpaid" ? "Pending Payment" : o.payment]);
-  return '<table class="sum">' + rows.map(function (r) { return "<tr><th>" + esc(r[0]) + "</th><td>" + esc(r[1]) + "</td></tr>"; }).join("") +
-    '</table><div class="bill">' + billHTML(o, txBill(o)) + "</div>" +
-    '<p class="muted note">Is everything correct? Choose "Edit details" to change something.</p>';
+  var b = txBill(o), delivery = o.fulfil === "Home delivery";
+  var row = function (label, valueHTML) { return "<tr><th>" + esc(label) + "</th><td>" + valueHTML + "</td></tr>"; };
+  var rows = row("Customer", "<b>" + esc(o.customer) + "</b>" + (isReturning(o.phone) ? ' <span class="muted">· returning</span>' : "")) +
+    row("Mobile number", esc(fmtMobile(o.phone))) +
+    row("Return by", esc(o.fulfil)) +
+    (delivery ? row("Address", esc(o.address || "-")) + row("House no. / landmark", esc(o.landmark || "-")) +
+      row("Delivery staff", esc(o.staff || "Assign later")) : "") +
+    row("Payment", esc(o.payment === "Unpaid" ? "Pending payment" : o.payment));
+  var bill = billLines(o, b).map(function (l) {
+    return '<div class="line"><span>' + esc(l[2]) + ' <span class="muted">' + esc(l[3]) + "</span></span><b>" + peso2(l[1]) + "</b></div>";
+  }).join("");
+  return '<table class="sum">' + rows + "</table>" +
+    '<div class="bill">' + bill + '<div class="line total"><span>Total</span><b>' + peso2(b.total) + "</b></div></div>";
 }
 
 async function reviewTransaction(e) {
@@ -439,8 +463,10 @@ async function reviewTransaction(e) {
   $("txErr").innerHTML = "";
 
   var ok = await modal({
+    cls: "tx-review",
     title: editingId ? "Save the changes to " + editingId + "?" : "Save this transaction?",
-    html: summaryHTML(o), ok: editingId ? "Confirm and save changes" : "Confirm and save", cancel: "Edit details"
+    html: summaryHTML(o),
+    ok: editingId ? "Save changes" : "Save", cancel: "Go back"
   });
   if (!ok) return;
 

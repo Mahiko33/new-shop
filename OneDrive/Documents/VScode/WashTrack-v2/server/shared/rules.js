@@ -37,10 +37,10 @@
   // PASSWORD - must have a special character (and more)
   // ---------------------------------------------------------------
   var PASSWORD_RULES = [
-    { id: "len",     label: "At least 8 characters",                 short: "at least 8 characters", test: function (p) { return p.length >= 8; } },
-    { id: "upper",   label: "An uppercase letter (A-Z)",             short: "an uppercase letter",   test: function (p) { return /[A-Z]/.test(p); } },
-    { id: "lower",   label: "A lowercase letter (a-z)",              short: "a lowercase letter",    test: function (p) { return /[a-z]/.test(p); } },
-    { id: "number",  label: "A number (0-9)",                        short: "a number",              test: function (p) { return /[0-9]/.test(p); } },
+    { id: "len", label: "At least 8 characters", short: "at least 8 characters", test: function (p) { return p.length >= 8; } },
+    { id: "upper", label: "An uppercase letter (A-Z)", short: "an uppercase letter", test: function (p) { return /[A-Z]/.test(p); } },
+    { id: "lower", label: "A lowercase letter (a-z)", short: "a lowercase letter", test: function (p) { return /[a-z]/.test(p); } },
+    { id: "number", label: "A number (0-9)", short: "a number", test: function (p) { return /[0-9]/.test(p); } },
     { id: "special", label: "A special character (! @ $ % & * ? …)", short: "a special character like ! @ $ %", test: function (p) { return /[^A-Za-z0-9\s]/.test(p); } }
   ];
 
@@ -60,12 +60,12 @@
   // ---------------------------------------------------------------
   var VOWEL = /[aeiouyáéíóúàèìòùâêîôûäëïöü]/;
   var KEYBOARD_RUNS = ["qwer", "asdf", "uiop", "yuio", "tyui", "wqer", "fdsa", "poiu", "lkjh", "mnbv", "vcxz",
-                       "sdf", "dfg", "fgh", "ghj", "hjk", "jkl", "zxc", "xcv", "cvb", "vbn", "bnm", "qwe"];
+    "sdf", "dfg", "fgh", "ghj", "hjk", "jkl", "zxc", "xcv", "cvb", "vbn", "bnm", "qwe"];
   // short words with no vowel that are still real (addresses, units, names)
   var KNOWN = ["st", "sts", "rd", "dr", "blvd", "brgy", "bldg", "blk", "lt", "hwy", "ph", "qc", "mm", "ncr", "km",
-               "kg", "pcs", "pc", "ltd", "mgmt", "dept", "govt", "mtrs", "pkg", "pkgs", "jr", "sr", "mr", "mrs", "ms",
-               "ng", "sy", "mrt", "lrt", "sm", "bdo", "bpi", "pldt", "tv", "cctv", "ac", "dc", "lpg", "sss", "bir",
-               "ctc", "nbi", "dti", "lgu", "mcdo", "kfc", "bgc", "ust", "feu", "srp", "vat", "rfid", "gps", "cpu"];
+    "kg", "pcs", "pc", "ltd", "mgmt", "dept", "govt", "mtrs", "pkg", "pkgs", "jr", "sr", "mr", "mrs", "ms",
+    "ng", "sy", "mrt", "lrt", "sm", "bdo", "bpi", "pldt", "tv", "cctv", "ac", "dc", "lpg", "sss", "bir",
+    "ctc", "nbi", "dti", "lgu", "mcdo", "kfc", "bgc", "ust", "feu", "srp", "vat", "rfid", "gps", "cpu"];
 
   function lettersOf(word) {
     return String(word).toLowerCase().replace(/[^a-zñáéíóúàèìòùâêîôûäëïöü]/g, "");
@@ -204,8 +204,10 @@
     var steam = round2((Number(o.steam) || 0) * priceList.steam);
     var rush = o.rush ? priceList.rush : 0;
     var delivery = round2(deliveryFee || 0);
-    return { billed: billed, base: base, hanger: hanger, steam: steam, addons: round2(hanger + steam),
-             rush: rush, delivery: delivery, total: round2(base + hanger + steam + rush + delivery) };
+    return {
+      billed: billed, base: base, hanger: hanger, steam: steam, addons: round2(hanger + steam),
+      rush: rush, delivery: delivery, total: round2(base + hanger + steam + rush + delivery)
+    };
   }
 
   // ---------------------------------------------------------------
@@ -215,7 +217,7 @@
     var R = 6371, rad = Math.PI / 180;
     var dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
     var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
     return 2 * R * Math.asin(Math.sqrt(a));
   }
 

@@ -152,7 +152,7 @@ app.post("/api/account/email/confirm", route(async (req) => refreshSession(req, 
 // your own profile photo (top right). GET sends the picture itself; its ?v= changes whenever the photo changes.
 app.get("/api/account/photo", async (req, res) => {
   try {
-    const p = await svc.getPhoto(me(req));
+    const p = await svc.getPhoto(me(req), req.query.user);       // ?user=ID: the Admin viewing the Cashier's photo
     if (!p) return res.status(404).end();
     res.set({
       "Content-Type": p.content_type,
@@ -164,6 +164,7 @@ app.get("/api/account/photo", async (req, res) => {
     res.status(err.status || 500).end();
   }
 });
+app.get("/api/account/photos", route((req) => svc.photoVersions(me(req))));
 app.put("/api/account/photo", route((req) => svc.savePhoto(me(req), req.body.image)));
 app.delete("/api/account/photo", route((req) => svc.deletePhoto(me(req))));
 

@@ -138,6 +138,12 @@ function makeRepo(runner) {
       const rows = await query("SELECT CONVERT(varchar(23), updated_at, 126) AS v FROM user_photos WHERE user_id = @userId", { userId });
       return rows[0] ? rows[0].v : null;
     },
+    async photoVersions() {                   // every account's photo version: { userId: version }
+      const rows = await query("SELECT user_id, CONVERT(varchar(23), updated_at, 126) AS v FROM user_photos");
+      const out = {};
+      rows.forEach((r) => { out[r.user_id] = r.v; });
+      return out;
+    },
     async getPhoto(userId) {
       const rows = await query("SELECT content_type, image FROM user_photos WHERE user_id = @userId", { userId });
       return rows[0] || null;

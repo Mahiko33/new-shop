@@ -254,12 +254,14 @@ function renderAlerts() {
 // =====================================================================
 // POP-UP (confirm before saving, reasons, history)
 // modal({ title, html, ok, cancel, danger }) -> Promise<true | false>
+// optional: cls (extra class on the pop-up).
+// Anything inside with data-modal-cancel closes it like Cancel.
 // =====================================================================
 function modal(opts) {
   return new Promise(function (resolve) {
     var d = $("modal");
-    d.innerHTML = '<form method="dialog" class="mform">' +
-      "<h3>" + esc(opts.title) + "</h3>" +
+    d.className = opts.cls || "";
+    d.innerHTML = '<form method="dialog" class="mform"><h3>' + esc(opts.title) + "</h3>" +
       '<div class="mbody">' + (opts.html || "") + "</div>" +
       '<p class="err" id="modalErr" role="alert"></p>' +
       '<div class="dlg-btns">' +
@@ -268,6 +270,9 @@ function modal(opts) {
       "</div></form>";
     var done = function (v) { d.close(); resolve(v); };
     if ($("modalCancel")) $("modalCancel").onclick = function () { done(false); };
+    d.querySelectorAll("[data-modal-cancel]").forEach(function (el) {
+      el.onclick = function (e) { e.preventDefault(); done(false); };
+    });
     d.querySelector("form").onsubmit = function (e) {
       e.preventDefault();
       if (opts.validate) {

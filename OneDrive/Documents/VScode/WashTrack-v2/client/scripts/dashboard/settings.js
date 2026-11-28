@@ -144,7 +144,9 @@ function accountCard(u, mine) {
     (mine ? '<div class="acct-photo"><img src="' + Photo.url() + '" alt="" class="my-photo">' +
       '<div><b>Profile photo</b><p class="muted note">Shown at the top right. Use a JPG, PNG or WebP picture.</p>' +
       '<button type="button" class="btn sm ghost" data-photo="change">Change photo</button> ' +
-      '<button type="button" class="btn sm ghost danger-text" data-photo="remove"' + (MY_PHOTO ? "" : " hidden") + ">Remove</button></div></div>" : "") +
+      '<button type="button" class="btn sm ghost danger-text" data-photo="remove"' + (MY_PHOTO ? "" : " hidden") + ">Remove</button></div></div>"
+      : '<div class="acct-photo"><img src="' + Photo.urlFor(u.id, u.photo) + '" alt="" data-photo-of="' + u.id + '">' +
+      '<div><b>Profile photo</b><p class="muted note">The Cashier changes this from their own account. It updates here by itself.</p></div></div>') +
     '<div class="fgrid">' +
     '<label>Full name<input name="name" value="' + esc(u.name) + '"></label>' +
     '<div class="field end"><button type="button" class="btn ghost" data-acct="name">Save name</button></div>' +
