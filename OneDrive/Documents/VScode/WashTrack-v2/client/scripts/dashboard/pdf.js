@@ -152,7 +152,7 @@ var PDF = (function () {
   }
 
   function notReady() {
-    toast("⚠ The PDF tool didn't load. Restart the server (npm start) after running npm install.", "bad");
+    toast("The PDF tool didn't load. Restart the server (npm start) after running npm install.", "bad");
   }
 
   // ===================== ALL TRANSACTIONS =====================

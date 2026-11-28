@@ -1,8 +1,8 @@
-                  .avatar {
+.avatar {
   display: block;
   width: 110px;
   height: 110px;
-  margin: 0 auto 16px;       /* centers it and adds space above "Welcome Back!" */
+  margin: 0 auto 16px;       /* centers it and adds space above "Wash Track System" */
   border-radius: 50%;        /* makes the square image a circle */
   object-fit: cover;
   border: 4px solid #fff;

@@ -62,13 +62,13 @@ var Photo = (function () {
 
   function picked(file) {
     if (!file) return;
-    if (!/^image\//.test(file.type)) { toast("⚠ Choose a picture (JPG, PNG or WebP).", "bad"); return; }
-    if (file.size > MAX_FILE) { toast("⚠ That picture is bigger than 15 MB. Choose a smaller one.", "bad"); return; }
+    if (!/^image\//.test(file.type)) { toast("Choose a picture (JPG, PNG or WebP).", "bad"); return; }
+    if (file.size > MAX_FILE) { toast("That picture is bigger than 15 MB. Choose a smaller one.", "bad"); return; }
     var img = new Image(), src = URL.createObjectURL(file);
     img.onload = function () { edit(img).finally(function () { URL.revokeObjectURL(src); }); };
     img.onerror = function () {
       URL.revokeObjectURL(src);
-      toast("⚠ This picture can't be opened here. Choose a JPG or PNG picture.", "bad");
+      toast("This picture can't be opened here. Choose a JPG or PNG picture.", "bad");
     };
     img.src = src;
   }
@@ -153,7 +153,7 @@ var Photo = (function () {
       show();
       toast("Your profile photo was saved.", "good");
     } catch (ex) {
-      toast("⚠ " + esc(ex.message), "bad");
+      toast(esc(ex.message), "bad");
     }
   }
 
@@ -166,7 +166,7 @@ var Photo = (function () {
       show();
       toast("Your profile photo was removed.", "good");
     } catch (ex) {
-      toast("⚠ " + esc(ex.message), "bad");
+      toast(esc(ex.message), "bad");
     }
   }
 

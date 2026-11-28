@@ -48,8 +48,12 @@ function niceMax(value) {
   return 40 * p;
 }
 
+// chart colours: the brand purple for income (and order counts), grey for expenses
+var C_INCOME = "#7c3aed", C_EXPENSE = "#94a3b8";
+
 // Grouped bar chart WITH THE NUMBER ON EVERY BAR.
-// series = [{ name, color, values: [...] }]; opts.format turns a value into its label
+// series = [{ name, color, ink, values: [...] }]; ink = colour of a number drawn inside the bar (default white)
+// opts.format turns a value into its label
 function drawBars(svg, labels, series, opts) {
   opts = opts || {};
   var W = opts.width || 720, H = opts.height || 270, L = 52, R = 8, T = 16, B = 28;
@@ -84,7 +88,7 @@ function drawBars(svg, labels, series, opts) {
       if (bw >= len + 2) {
         el("text", { x: cx, y: top - 4, "text-anchor": "middle", fill: tc("label"), "font-size": 9.5, "font-weight": 700 }, svg).textContent = text;
       } else if (h >= len + 8) {             // inside the bar
-        el("text", { x: cx + 3.5, y: top + 4, "text-anchor": "end", fill: "#0c0e1d", "font-size": 9.5, "font-weight": 700,
+        el("text", { x: cx + 3.5, y: top + 4, "text-anchor": "end", fill: s.ink || "#fff", "font-size": 9.5, "font-weight": 700,
           transform: "rotate(-90 " + (cx + 3.5) + " " + (top + 4) + ")" }, svg).textContent = text;
       } else {                               // above the bar
         el("text", { x: cx + 3.5, y: top - 3, "text-anchor": "start", fill: tc("label"), "font-size": 9.5, "font-weight": 700,
@@ -125,8 +129,8 @@ function incomeExpenseSeries(keys, keyOf) {
   activeTx().forEach(function (t) { var k = keyOf(t.date); if (k in inc) inc[k] += t.total; });
   DB.exp.forEach(function (e) { var k = keyOf(e.date); if (k in exp) exp[k] += e.amount; });
   return [
-    { name: "Income", color: "#22d3ee", values: keys.map(function (k) { return inc[k]; }) },
-    { name: "Expenses", color: "#d946ef", values: keys.map(function (k) { return exp[k]; }) }
+    { name: "Income", color: C_INCOME, values: keys.map(function (k) { return inc[k]; }) },
+    { name: "Expenses", color: C_EXPENSE, ink: "#0c0e1d", values: keys.map(function (k) { return exp[k]; }) }
   ];
 }
 
@@ -162,22 +166,22 @@ function drawDashboard() {
   if (dashPeriod === "daily") {
     for (var i = 6; i >= 0; i--) { var d = addDays(today, -i); keys.push(d); labels.push(DAY_NAMES[parseISO(d).getDay()] + " " + parseISO(d).getDate()); }
     keyOf = function (s) { return s; };
-    title = "Income vs Expenses — last 7 days";
+    title = "Income vs Expenses · last 7 days";
   } else if (dashPeriod === "weekly") {
     var mon = mondayOf(today);
     for (var w = 7; w >= 0; w--) { var wk = addDays(mon, -7 * w); keys.push(wk); labels.push(fmtShort(wk)); }
     keyOf = mondayOf;
-    title = "Income vs Expenses — last 8 weeks (by week starting Monday)";
+    title = "Income vs Expenses · last 8 weeks";
   } else if (dashPeriod === "yearly") {
     var first = year;
     activeTx().forEach(function (t) { first = Math.min(first, +t.date.slice(0, 4)); });
     for (var y = first; y <= year; y++) { keys.push(String(y)); labels.push(String(y)); }
     keyOf = function (s) { return s.slice(0, 4); };
-    title = "Income vs Expenses — by year";
+    title = "Income vs Expenses · by year";
   } else {
     for (var mm = 0; mm <= m; mm++) { keys.push(year + "-" + pad(mm + 1)); labels.push(MONTHS[mm]); }
     keyOf = function (s) { return s.slice(0, 7); };
-    title = "Income vs Expenses — " + year + " by month";
+    title = "Income vs Expenses · " + year + " by month";
   }
   $("lineTitle").textContent = title;
   // charts are drawn at the box's real width, so they fit wherever the box is moved
@@ -187,23 +191,23 @@ function drawDashboard() {
   var names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], counts = [0, 0, 0, 0, 0, 0, 0];
   var from = addDays(today, -27);
   tx.forEach(function (t) { if (t.date >= from && t.date <= today) counts[(parseISO(t.date).getDay() + 6) % 7]++; });
-  drawBars($("bars"), names, [{ name: "Orders", color: "#7c3aed", values: counts }],
+  drawBars($("bars"), names, [{ name: "Orders", color: C_INCOME, values: counts }],
     { width: chartWidth("bars", 320), height: 270, format: function (v) { return String(Math.round(v)); }, tipFormat: function (v) { return v + " orders"; } });
 
   // ===== DONUTS =====
   var txMonth = tx.filter(function (t) { return t.date.indexOf(month) === 0; });
   var income = mt.income;
   var parts = [["Base service", sum(txMonth, function (t) { return t.base; }), "#7c3aed"],
-               ["Add-ons", sum(txMonth, function (t) { return t.addons; }), "#22d3ee"],
-               ["Rush fees", sum(txMonth, function (t) { return t.rushFee; }), "#d946ef"],
-               ["Delivery fees", sum(txMonth, function (t) { return t.deliveryFee; }), "#facc15"]];
+               ["Add-ons", sum(txMonth, function (t) { return t.addons; }), "#60a5fa"],
+               ["Rush fees", sum(txMonth, function (t) { return t.rushFee; }), "#f59e0b"],
+               ["Delivery fees", sum(txMonth, function (t) { return t.deliveryFee; }), "#94a3b8"]];
   parts.forEach(function (x) { x.push(peso(x[1]) + " · " + (income ? Math.round(x[1] / income * 100) : 0) + "%"); });
   donut("d1", "l1", parts, pesoShort(income), "this month");
 
   var dlv = txMonth.filter(function (t) { return t.delivery; });
   var byStatus = function (s) { return dlv.filter(function (t) { return t.delivery.status === s; }).length; };
-  donut("d2", "l2", [["Pending", byStatus("Pending"), "#facc15"], ["In transit", byStatus("In transit"), "#22d3ee"],
-                      ["Delivered", byStatus("Delivered"), "#14b8a6"], ["Returned for re-cleaning", byStatus("Returned"), "#d946ef"]],
+  donut("d2", "l2", [["Pending", byStatus("Pending"), "#f59e0b"], ["In transit", byStatus("In transit"), "#60a5fa"],
+                      ["Delivered", byStatus("Delivered"), "#14b8a6"], ["Returned for re-cleaning", byStatus("Returned"), "#f43f5e"]],
         String(dlv.length), "deliveries");
 }
 

@@ -140,13 +140,13 @@ function accountCard(u, mine) {
   var rules = Rules.PASSWORD_RULES.map(function (r) { return '<li data-rule="' + r.id + '">' + r.label + "</li>"; }).join("");
   return '<div class="card form acct" data-user="' + id + '">' +
     '<div class="ch"><h3>' + (mine ? "My account" : "Cashier account") + "</h3>" + pill(u.role === "Admin" ? "Finished" : "In progress", u.role) + "</div>" +
-    '<p class="muted note">' + (u.role === "Admin" ? "Admin: management — dashboard, reports, expenses, settings, edit and delete." : "Cashier: transactions, payments, appointments and deliveries.") + "</p>" +
+    '<p class="muted note">' + (u.role === "Admin" ? "Admin: dashboard, reports, expenses, settings, editing and deleting." : "Cashier: transactions, payments, appointments and deliveries.") + "</p>" +
     (mine ? '<div class="acct-photo"><img src="' + Photo.url() + '" alt="" class="my-photo">' +
-      '<div><b>Profile photo</b><p class="muted note">Shown at the top right. Use a JPG, PNG or WebP picture.</p>' +
+      '<div><b>Profile photo</b><p class="muted note">JPG, PNG or WebP.</p>' +
       '<button type="button" class="btn sm ghost" data-photo="change">Change photo</button> ' +
       '<button type="button" class="btn sm ghost danger-text" data-photo="remove"' + (MY_PHOTO ? "" : " hidden") + ">Remove</button></div></div>"
       : '<div class="acct-photo"><img src="' + Photo.urlFor(u.id, u.photo) + '" alt="" data-photo-of="' + u.id + '">' +
-      '<div><b>Profile photo</b><p class="muted note">The Cashier changes this from their own account. It updates here by itself.</p></div></div>') +
+      '<div><b>Profile photo</b><p class="muted note">Set from the Cashier\'s own account.</p></div></div>') +
     '<div class="fgrid">' +
     '<label>Full name<input name="name" value="' + esc(u.name) + '"></label>' +
     '<div class="field end"><button type="button" class="btn ghost" data-acct="name">Save name</button></div>' +
@@ -371,12 +371,12 @@ function showBackup(s) {
     row("Automatic", s.auto ? "Once a day while Wash Track is open · keeps the newest " + s.keep : "Off (AUTO_BACKUP=off in the settings file)") +
     row("Saved in", '<span class="bk-path">' + esc(s.folder) + "</span>" + (s.count ? ' <span class="muted">· ' + s.count + " file" + (s.count === 1 ? "" : "s") + "</span>" : "")) +
     row("Database size", db) +
-    (problem ? '<dt></dt><dd class="bk-bad">⚠ ' + esc(problem) + "</dd>" : "");
+    (problem ? '<dt></dt><dd class="bk-bad">' + esc(problem) + "</dd>" : "");
 }
 
 function loadBackup() {
   api("GET", "/api/backup").then(showBackup).catch(function (ex) {
-    if ($("backupInfo")) $("backupInfo").innerHTML = '<dt>Last backup</dt><dd class="bk-bad">⚠ ' + esc(ex.message) + "</dd>";
+    if ($("backupInfo")) $("backupInfo").innerHTML = '<dt>Last backup</dt><dd class="bk-bad">' + esc(ex.message) + "</dd>";
   });
 }
 
@@ -388,7 +388,7 @@ if ($("backupNow")) $("backupNow").addEventListener("click", async function () {
     showBackup(await api("POST", "/api/backup"));
     toast("Backup saved.", "good");
   } catch (ex) {
-    toast("⚠ " + esc(ex.message), "bad");
+    toast(esc(ex.message), "bad");
     loadBackup();
   }
   btn.disabled = false;
@@ -399,7 +399,7 @@ if ($("backupNow")) $("backupNow").addEventListener("click", async function () {
 // (no backup at all is fine here: the automatic one starts a minute after opening)
 function checkBackupOnStart() {
   api("GET", "/api/backup").then(function (s) {
-    if (s.lastError || (s.latest && s.hoursSince >= 72)) toast("⚠ Backup: " + esc(backupProblem(s)) + " See Settings → Backup.", "bad");
+    if (s.lastError || (s.latest && s.hoursSince >= 72)) toast("Backup: " + esc(backupProblem(s)) + " See Settings → Backup.", "bad");
   }).catch(function () { /* the Settings page shows it */ });
 }
 

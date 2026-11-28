@@ -128,7 +128,7 @@ var Notif = (function () {
 
   function syncRecords() {
     loadAll().then(function () {
-      if (["dashboard", "records", "deliveries", "reports"].indexOf(current) >= 0) refresh();
+      if (["dashboard", "records", "deliveries", "reports", "complaints"].indexOf(current) >= 0) refresh();
       else updateBadges();
     }).catch(function () { /* the next change tries again */ });
   }
@@ -140,7 +140,7 @@ var Notif = (function () {
     return api(method, url, body).then(function (r) {
       if (r && typeof r.unread === "number") { unread = r.unread; latestId = Math.max(latestId, r.latestId || 0); renderBadge(); }
     }).catch(function (ex) {
-      toast("⚠ " + esc(ex.message), "bad");             // the next refresh shows how it really is
+      toast(esc(ex.message), "bad");             // the next refresh shows how it really is
     }).then(function () {
       pending--;
       if (!pending) fetchSoon();
@@ -245,7 +245,7 @@ var Notif = (function () {
     loadAll().then(function () {
       if (dbFind("tx", txId)) showOrder(txId);
       else toast("Order <b>" + esc(txId) + "</b> isn't in the list anymore.", "warn");
-    }).catch(function (ex) { toast("⚠ " + esc(ex.message), "bad"); });
+    }).catch(function (ex) { toast(esc(ex.message), "bad"); });
   }
   function showOrder(txId) {
     $("txSearch").value = txId;

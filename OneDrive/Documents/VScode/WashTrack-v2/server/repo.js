@@ -70,6 +70,19 @@ function makeRepo(runner) {
     LEFT JOIN delivery_staff s ON s.staff_id = i.staff_id`;
   const toInc = (r) => ({ ...r, resolved: !!r.resolved });
 
+  // customer complaints and feedback (update-2026-11.sql, part 6)
+  const CMP_SELECT = `
+    SELECT c.complaint_id AS id, c.tx_id AS txId, c.kind, ISNULL(c.problem, '') AS problem, c.stars,
+           ISNULL(c.message, '') AS message, c.source, c.status, ISNULL(c.resolution, '') AS resolution,
+           CONVERT(varchar(16), c.created_at, 120) AS createdAt, CONVERT(varchar(16), c.resolved_at, 120) AS resolvedAt,
+           cu.full_name AS customer, cu.phone, ISNULL(lu.role, '') AS loggedBy, ISNULL(ru.full_name, '') AS resolvedBy
+    FROM customer_complaints c
+    JOIN transactions t ON t.tx_id = c.tx_id
+    JOIN customers cu ON cu.customer_id = t.customer_id
+    LEFT JOIN users lu ON lu.user_id = c.logged_by
+    LEFT JOIN users ru ON ru.user_id = c.resolved_by`;
+  const toCmp = (r) => ({ ...r, stars: r.stars === null ? null : Number(r.stars) });
+
   const EXP_SELECT = `
     SELECT expense_id AS id, CONVERT(char(10), expense_date, 23) AS date, category, description,
            ISNULL(details, '') AS details, amount, CONVERT(varchar(19), created_at, 121) AS createdAt
@@ -78,7 +91,7 @@ function makeRepo(runner) {
 
   const ID_COLUMNS = {
     tx: ["transactions", "tx_id"], appt: ["appointments", "appt_id"],
-    inc: ["incidents", "incident_id"], exp: ["expenses", "expense_id"]
+    inc: ["incidents", "incident_id"], exp: ["expenses", "expense_id"], cmp: ["customer_complaints", "complaint_id"]
   };
 
   // ---------- the bell: what each person has read / deleted ----------
@@ -331,6 +344,10 @@ function makeRepo(runner) {
     async incidentsForTx(txId) {
       return (await query(INC_SELECT + " WHERE i.tx_id = @txId", { txId })).map(toInc);
     },
+    async getIncident(id) {
+      const rows = await query(INC_SELECT + " WHERE i.incident_id = @id", { id });
+      return rows[0] ? toInc(rows[0]) : null;
+    },
 
     // =================== writing records ===================
     // next number for a day, e.g. FL-261024-14. UPDLOCK/HOLDLOCK stops two users getting the same number.
@@ -422,6 +439,60 @@ function makeRepo(runner) {
     async resolveIncidents(txId, resolution) {
       await query("UPDATE incidents SET resolved = 1, resolution = @resolution WHERE tx_id = @txId AND resolved = 0",
         { txId, resolution });
+    },
+    async resolveIncident(id, resolution) {      // one incident (the owner's Resolve button)
+      await query("UPDATE incidents SET resolved = 1, resolution = @resolution WHERE incident_id = @id AND resolved = 0",
+        { id, resolution });
+    },
+
+    // ---------- customer complaints and feedback ----------
+    async complaintsSince(fromDate) {
+      return (await query(CMP_SELECT + " WHERE c.created_at >= @from", { from: fromDate })).map(toCmp);
+    },
+    async getComplaint(id) {
+      const rows = await query(CMP_SELECT + " WHERE c.complaint_id = @id", { id });
+      return rows[0] ? toCmp(rows[0]) : null;
+    },
+    async insertComplaint(c) {
+      await query(
+        `INSERT INTO customer_complaints (complaint_id, tx_id, kind, problem, stars, message, source, status, logged_by, inbox_id)
+         VALUES (@id, @txId, @kind, @problem, @stars, @message, @source, @status, @loggedBy, @inboxId)`,
+        { problem: null, stars: null, message: null, status: null, loggedBy: null, inboxId: null, ...c });
+    },
+    async resolveComplaint(id, resolution, userId) {
+      await query(
+        `UPDATE customer_complaints SET status = 'Resolved', resolution = @resolution, resolved_by = @userId, resolved_at = SYSDATETIME()
+         WHERE complaint_id = @id AND status = 'Open'`, { id, resolution, userId });
+    },
+    async inboxItemSaved(inboxId) {             // the online inbox may send an item again; save it once
+      return (await query("SELECT 1 AS x FROM customer_complaints WHERE inbox_id = @inboxId", { inboxId })).length > 0;
+    },
+
+    // each order's feedback link: ?k=CODE
+    async getLink(txId) {
+      const rows = await query("SELECT tx_id AS txId, code, CONVERT(char(10), expires_on, 23) AS expiresOn, used_at AS usedAt FROM complaint_links WHERE tx_id = @txId", { txId });
+      return rows[0] || null;
+    },
+    async getLinkByCode(code) {
+      const rows = await query("SELECT tx_id AS txId, code, CONVERT(char(10), expires_on, 23) AS expiresOn, used_at AS usedAt FROM complaint_links WHERE code = @code", { code });
+      return rows[0] || null;
+    },
+    async insertLink(txId, code, expiresOn) {
+      await query("INSERT INTO complaint_links (tx_id, code, expires_on) VALUES (@txId, @code, @expiresOn)", { txId, code, expiresOn });
+    },
+    async linksToPush() {                        // new links the online inbox doesn't know yet (with the customer's number)
+      return query(
+        `SELECT l.tx_id AS txId, l.code, CONVERT(char(10), l.expires_on, 23) AS expiresOn, cu.phone
+         FROM complaint_links l
+         JOIN transactions t ON t.tx_id = l.tx_id
+         JOIN customers cu ON cu.customer_id = t.customer_id
+         WHERE l.pushed = 0 AND l.expires_on >= CAST(SYSDATETIME() AS date)`);
+    },
+    async markLinksPushed(txIds) {
+      for (const txId of txIds) await query("UPDATE complaint_links SET pushed = 1 WHERE tx_id = @txId", { txId });
+    },
+    async markLinkUsed(txId) {
+      await query("UPDATE complaint_links SET used_at = SYSDATETIME() WHERE tx_id = @txId AND used_at IS NULL", { txId });
     },
 
     async insertExpense(e) {

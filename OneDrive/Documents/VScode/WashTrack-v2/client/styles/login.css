@@ -38,10 +38,9 @@ body {
   max-width: 390px;
   background: #fff;
   color: #14262b;
-  border-radius: 20px;
+  border-radius: 16px;
   padding: 32px 30px 28px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-  animation: fadeUp 0.8s ease-out both;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 }
 
 .brand {
@@ -49,10 +48,7 @@ body {
   font-size: 1.5rem;
   font-weight: 800;
   margin-bottom: 6px;
-  background: linear-gradient(90deg, #4f46e5, #7c3aed);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: #14262b;
 }
 
 .sub {
@@ -236,27 +232,3 @@ body {
   outline-offset: 2px;
 }
 
-.shop {
-  margin-top: 20px;
-  text-align: center;
-  color: #6b7c80;
-  font-size: 0.8rem;
-}
-
-@keyframes fadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .login-form {
-    animation: none;
-  }
-}

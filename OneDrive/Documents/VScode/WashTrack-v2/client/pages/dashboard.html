@@ -45,6 +45,7 @@
       <a href="#transactions" data-page="transactions">New Transaction</a>
       <a href="#records" data-page="records">All Transactions <span class="badge" id="b-tx"></span></a>
       <a href="#deliveries" data-page="deliveries">Deliveries <span class="badge" id="b-dlv"></span></a>
+      <a href="#complaints" data-page="complaints" data-role="Admin">Complaints <span class="badge" id="b-cmp"></span></a>
       <p class="grp" data-role="Admin">Finance</p>
       <a href="#expenses" data-page="expenses" data-role="Admin">Expenses</a>
       <a href="#reports" data-page="reports" data-role="Admin">Income Reports</a>
@@ -156,7 +157,7 @@
           <!-- Left Column - Main Chart -->
           <div class="chart-card-modern chart-large" draggable="true" data-card="income">
             <div class="chart-controls-inline">
-              <h3 id="lineTitle" style="margin:0;">Income vs Expenses — 2026 by month</h3>
+              <h3 id="lineTitle" style="margin:0;">Income vs Expenses · 2026 by month</h3>
               <div class="tabs" id="dashTabs">
                 <button type="button" data-period="daily">Daily</button>
                 <button type="button" data-period="weekly">Weekly</button>
@@ -221,7 +222,6 @@
             <div class="tx-head">
               <div>
                 <h2 id="formTitle">New transaction</h2>
-                <p class="muted">Fill in the steps below. You'll review everything before it's saved.</p>
               </div>
               <button type="button" class="btn sm ghost" id="txLayoutToggle">Stacked layout</button>
             </div>
@@ -294,7 +294,7 @@
               </section>
 
               <section class="card tx-step step-payment">
-                <div class="step-head"><span class="step-num">4</span>
+                <div class="step-head"><span class="step-num">3</span>
                   <div>
                     <h3>Payment</h3>
                     <p>Has the customer paid yet?</p>
@@ -308,7 +308,7 @@
               </section>
 
               <section class="card tx-step step-return">
-                <div class="step-head"><span class="step-num">3</span>
+                <div class="step-head"><span class="step-num">4</span>
                   <div>
                     <h3>Return to customer</h3>
                     <p>How will they get their laundry back?</p>
@@ -354,7 +354,6 @@
             </div>
             <div id="billLines"></div>
             <button type="submit" class="btn" id="saveTxBtn">Review and save</button>
-            <p class="muted">You'll see a summary to check before it's saved.</p>
           </aside>
         </form>
       </section>
@@ -445,6 +444,35 @@
             </div>
           </div>
         </section>
+      </section>
+
+      <!-- CUSTOMER COMPLAINTS (Admin) -->
+      <section class="page" id="page-complaints" hidden>
+        <div class="card">
+          <div class="ch">
+            <h3>Complaints and feedback</h3>
+            <div class="tools">
+              <input type="search" id="cmpSearch" placeholder="Search name, phone or order no.">
+              <div class="tabs" id="cmpTabs"></div>
+            </div>
+          </div>
+          <p class="muted note" id="cmpNote" hidden></p>
+          <div class="tw">
+            <table class="cmp-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Customer</th>
+                  <th>Order</th>
+                  <th>What they said</th>
+                  <th>From</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="cmpBody"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <!-- EXPENSES -->
@@ -645,6 +673,12 @@
         </div>
         <div class="card form" data-role="Admin">
           <div class="ch">
+            <h3>Customer feedback link</h3><span class="muted">The online form where customers send complaints and feedback</span>
+          </div>
+          <div id="cmpInbox"><p class="muted">Checking…</p></div>
+        </div>
+        <div class="card form" data-role="Admin">
+          <div class="ch">
             <h3>Backup</h3><span class="muted">A copy of all records, saved automatically once a day</span>
           </div>
           <dl class="bk-info" id="backupInfo">
@@ -711,10 +745,9 @@
 
         <div class="card form">
           <div class="ch">
-            <h3>Report a problem</h3><span class="muted">Goes to the developer</span>
+            <h3>Report a problem</h3>
           </div>
-          <p class="muted note">Something not working, an error message, or an idea? Tell us what happened so it can be
-            fixed.</p>
+          <p class="muted note">Tell us what went wrong, or what could work better.</p>
           <form id="feedbackForm" class="form" novalidate>
             <div class="fgrid">
               <label>What kind of problem?
@@ -773,6 +806,7 @@
   <script src="/scripts/dashboard/map.js"></script>
   <script src="/scripts/dashboard/notifications.js"></script>
   <script src="/scripts/dashboard/photo.js"></script>
+  <script src="/scripts/dashboard/complaints.js"></script>
   <script src="/scripts/dashboard/app.js"></script>
 
 </body>

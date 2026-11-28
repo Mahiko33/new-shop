@@ -1,6 +1,7 @@
 // services.js - the shop's rules. The browser can ask for something, but the
 // server decides: it checks every field, computes every total and delivery fee,
 // checks each step is allowed, and saves related changes together.
+const crypto = require("crypto");
 const Rules = require("./shared/rules");
 const { repo, withTransaction } = require("./repo");
 const { sendSms } = require("./services/sms");
@@ -37,6 +38,9 @@ const CATEGORIES = ["Employee salaries", "Staff purchases", "Machine maintenance
   "Cleaning & laundry supplies", "Utilities", "Other"];
 const RETURN_REASONS = ["Stain still on garment", "Wrong items delivered", "Item damaged in transit",
   "Customer not satisfied with cleaning", "Other"];
+// customer complaints (Customer Complaints page). The online form (complaint-page/) uses the same list.
+const COMPLAINT_PROBLEMS = ["Stain still on garment", "Missing or wrong item", "Item damaged",
+  "Not satisfied with cleaning", "Late", "Other"];
 const SHOP = "Fronia Laundry";
 // "P" in SMS and history (plain text everywhere); "₱" in messages shown on the pages
 const peso = (n) => "P" + Number(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -62,7 +66,7 @@ async function bootstrap(user) {
   const isAdmin = user.role === "Admin";
   const from = isAdmin ? (new Date().getFullYear() - 1) + "-01-01" : addDays(today, -60);
 
-  const [priceList, settings, staff, tx, exp, appt, inc, accounts, myPhoto, photos] = await Promise.all([
+  const [priceList, settings, staff, tx, exp, appt, inc, accounts, myPhoto, photos, cmp] = await Promise.all([
     r.priceList(), r.getSettings(), r.listStaff(),
     r.transactionsSince(from, isAdmin ? { includeDeleted: true } : { orNotReleased: true }),
     isAdmin ? r.expensesSince(from) : Promise.resolve([]),
@@ -70,14 +74,16 @@ async function bootstrap(user) {
     r.incidentsSince(isAdmin ? from : addDays(today, -60)),
     isAdmin ? r.listUsers() : Promise.resolve([]),
     r.photoVersion(user.id).catch(() => null),         // no photo yet (or the database update isn't done yet)
-    isAdmin ? r.photoVersions().catch(() => ({})) : Promise.resolve({})   // the Admin also sees the Cashier's photo
+    isAdmin ? r.photoVersions().catch(() => ({})) : Promise.resolve({}),  // the Admin also sees the Cashier's photo
+    r.complaintsSince(from).catch(() => null)          // null = the database update (part 6) isn't done yet
   ]);
   return {
     settings: {
       shop: SHOP, ...priceList, ...settings, staff: staff.filter((s) => s.active).map((s) => s.name),
-      categories: CATEGORIES, returnReasons: RETURN_REASONS
+      categories: CATEGORIES, returnReasons: RETURN_REASONS, complaintProblems: COMPLAINT_PROBLEMS
     },
-    staffList: staff, accounts: accounts.map((a) => ({ ...a, photo: photos[a.id] || null })), tx, exp, appt, inc, myPhoto
+    staffList: staff, accounts: accounts.map((a) => ({ ...a, photo: photos[a.id] || null })), tx, exp, appt, inc, myPhoto,
+    cmp: cmp || [], cmpReady: cmp !== null
   };
 }
 
@@ -346,15 +352,16 @@ async function advanceOrder(id, user) {
 
 // customer picked it up at the shop
 async function claimOrder(id, user) {
-  return withTransaction(async (r) => {
+  const result = await withTransaction(async (r) => {
     const t = await mustGetTx(r, id);
     if (t.delivery) throw new AppError(409, "This is a delivery order. Use the Deliveries page.");
     if (t.status !== "Finished") throw new AppError(409, "Only Finished orders can be claimed.");
     if (!t.payment) throw new AppError(409, "Record the payment first (Cash or GCash).");
     await r.updateTransaction(id, { status: "Released", releasedOn: todayISO() });
     await r.insertLog(id, "Status", "Finished -> Claimed by the customer", user.id);
-    return { tx: await r.getTx(id) };
+    return { tx: await r.getTx(id), sms: await thankYouText(r, t) };
   });
+  return sendQueuedSms(result);
 }
 
 async function recordPayment(id, method, user) {
@@ -402,7 +409,7 @@ async function sendOut(id, user) {
 }
 
 async function markDelivered(id, method, user) {
-  return withTransaction(async (r) => {
+  const result = await withTransaction(async (r) => {
     const t = await mustGetDelivery(r, id);
     if (t.delivery.status !== "In transit") throw new AppError(409, "Only orders in transit can be marked delivered.");
     const changes = { status: "Released", releasedOn: todayISO() };
@@ -414,8 +421,9 @@ async function markDelivered(id, method, user) {
     await r.updateDelivery(id, { status: "Delivered" });
     await r.resolveIncidents(id, "Re-cleaned and redelivered");
     await r.insertLog(id, "Delivery", "Delivered by " + t.delivery.staff + (changes.payment ? `, paid ${peso(t.total)} by ${changes.payment}` : ""), user.id);
-    return { tx: await r.getTx(id), incidents: await r.incidentsForTx(id) };
+    return { tx: await r.getTx(id), incidents: await r.incidentsForTx(id), sms: await thankYouText(r, t) };
   });
+  return sendQueuedSms(result);
 }
 
 async function markReturned(id, reason, user) {
@@ -433,6 +441,267 @@ async function markReturned(id, reason, user) {
     const incident = (await r.incidentsForTx(id)).find((i) => i.id === incidentId);
     return { tx: await r.getTx(id), incident };
   });
+}
+
+// The owner talked to the customer about a returned delivery: mark that incident resolved.
+// The note says what was agreed (optional); it is saved on the incident and in the order's history.
+async function resolveIncident(id, noteInput, user) {
+  const note = Rules.cleanSpaces(noteInput || "");
+  if (note) {
+    const problem = Rules.checkText(note, "Note", { min: 3, max: 200 });
+    if (problem) throw new AppError(400, problem);
+  }
+  return withTransaction(async (r) => {
+    const inc = await r.getIncident(String(id || ""));
+    if (!inc) throw new AppError(404, "That incident wasn't found. Reload the page.");
+    if (inc.resolved) throw new AppError(409, "This incident is already resolved.");
+    const resolution = note || "Talked to the customer";
+    await r.resolveIncident(inc.id, resolution);
+    await r.insertLog(inc.txId, "Delivery", "Incident " + inc.id + " resolved: " + resolution, user.id);
+    return { incident: await r.getIncident(inc.id) };
+  });
+}
+
+// =====================================================================
+// Customer complaints and feedback (Customer Complaints page)
+// Three ways in, one list for the owner:
+//   1. staff type in a complaint that came by phone, Messenger or walk-in (logComplaint)
+//   2. and 3. the customer sends it online, from the link in the thank-you text or the QR code
+//      at the counter. The online form (complaint-page/) saves it in the shop's Google Sheet,
+//      and WashTrack fetches new ones every minute (syncComplaintInbox).
+// The shop PC is never opened to the internet: it only asks the online inbox for new items.
+// =====================================================================
+const COMPLAINT_SOURCES = { "Call": "by phone", "Messenger": "on Messenger", "Walk-in": "walk-in" };
+const LINK_DAYS = 7;                                       // the link in the thank-you text works for 7 days
+const CMP_UPDATE = "Customer complaints need a small database update. Open server/database/update-2026-11.sql " +
+  "in SQL Server Management Studio, press Execute (F5), then reload this page.";
+async function cmpDb(work) {
+  try {
+    return await work();
+  } catch (err) {
+    if (/Invalid object name '(customer_complaints|complaint_links)'/i.test(err.message || "")) throw new AppError(503, CMP_UPDATE);
+    throw err;
+  }
+}
+
+// a complaint that came by phone, Messenger or walk-in (Cashier or Admin, on All Transactions)
+async function logComplaint(txId, input, user) {
+  const problem = String(input.problem || "");
+  const source = String(input.source || "");
+  const message = Rules.cleanSpaces(input.message || "");
+  if (!COMPLAINT_PROBLEMS.includes(problem)) throw new AppError(400, "Choose what the problem is.");
+  if (!COMPLAINT_SOURCES[source]) throw new AppError(400, "Choose how the customer contacted the shop.");
+  if (message.length < 5) throw new AppError(400, "Write what the customer said (at least 5 characters).");
+  if (message.length > 500) throw new AppError(400, "Keep what the customer said under 500 characters.");
+  return cmpDb(() => withTransaction(async (r) => {
+    const t = await mustGetTx(r, String(txId || ""));
+    if (t.status !== "Finished" && t.status !== "Released") {
+      throw new AppError(409, "Complaints can be logged for finished, claimed or delivered orders.");
+    }
+    const id = await r.nextId("cmp", "CMP-" + ymd(todayISO()) + "-");
+    await r.insertComplaint({ id, txId: t.id, kind: "Complaint", problem, message, source, status: "Open", loggedBy: user.id });
+    await r.insertLog(t.id, "Complaint", `Complaint ${id} logged (${COMPLAINT_SOURCES[source]}): ${problem}`, user.id);
+    return { complaint: await r.getComplaint(id) };
+  }));
+}
+
+// the owner talked to the customer: mark the complaint resolved (Admin only)
+async function resolveComplaint(id, noteInput, user) {
+  const note = Rules.cleanSpaces(noteInput || "");
+  if (note) {
+    const problem = Rules.checkText(note, "Note", { min: 3, max: 200 });
+    if (problem) throw new AppError(400, problem);
+  }
+  return cmpDb(() => withTransaction(async (r) => {
+    const c = await r.getComplaint(String(id || ""));
+    if (!c) throw new AppError(404, "That complaint wasn't found. Reload the page.");
+    if (c.kind !== "Complaint") throw new AppError(409, "Feedback doesn't need resolving.");
+    if (c.status !== "Open") throw new AppError(409, "This complaint is already resolved.");
+    const resolution = note || "Talked to the customer";
+    await r.resolveComplaint(c.id, resolution, user.id);
+    await r.insertLog(c.txId, "Complaint", `Complaint ${c.id} resolved: ${resolution}`, user.id);
+    return { complaint: await r.getComplaint(c.id) };
+  }));
+}
+
+// ---------- the online inbox (server/.env: COMPLAINT_PAGE_URL, COMPLAINT_INBOX_URL, COMPLAINT_INBOX_KEY) ----------
+function inboxConfigured() {
+  return !!(process.env.COMPLAINT_PAGE_URL && process.env.COMPLAINT_INBOX_URL && process.env.COMPLAINT_INBOX_KEY);
+}
+// fronialaundry.github.io/c/?k=K7Q2XA  (no "https://" in the text: shorter, and phones still make it a link)
+function linkUrl(code) {
+  let base = String(process.env.COMPLAINT_PAGE_URL || "").trim().replace(/^https?:\/\//i, "");
+  if (!base.endsWith("/")) base += "/";
+  return base + "?k=" + code;
+}
+// 6 characters, the first one a letter; no 0/O, 1/I/L, so it can be read out over the phone
+const CODE_FIRST = "ABCDEFGHJKMNPQRSTUVWXYZ", CODE_REST = CODE_FIRST + "23456789";
+async function newLinkCode(r) {
+  for (let i = 0; i < 10; i++) {
+    const b = crypto.randomBytes(6);
+    let code = CODE_FIRST[b[0] % CODE_FIRST.length];
+    for (let j = 1; j < 6; j++) code += CODE_REST[b[j] % CODE_REST.length];
+    if (!(await r.getLinkByCode(code))) return code;
+  }
+  throw new Error("Couldn't make a unique feedback link code.");
+}
+
+// After pickup / delivery (same database transaction as the claim). When the online form is set up, every
+// released order gets its link for 7 days, so the customer can also use the form from the QR code at the
+// counter (order number + mobile number). The thank-you TEXT with the link is only sent when the owner
+// switched it on in Settings; one link and one text per order. The text is sent after saving (sendQueuedSms).
+async function thankYouText(r, t) {
+  if (!inboxConfigured()) return null;
+  const settings = await r.getSettings();
+  if (settings.feedback_sms === undefined) return null;    // the database update (part 6) isn't done yet
+  if (await r.getLink(t.id)) return null;                  // this order already has its link (and text)
+  const code = await newLinkCode(r);
+  await r.insertLink(t.id, code, addDays(todayISO(), LINK_DAYS));
+  if (settings.feedback_sms !== 1) return null;            // the text is switched off
+  const message = `Thank you for choosing ${SHOP}! Feedback or problem with ${t.id}? ${linkUrl(code)}`;
+  const smsId = await r.insertSms(t.id, t.phone, message);
+  return { id: smsId, phone: t.phone, message };
+}
+async function sendQueuedSms(result) {
+  if (result && result.sms) {
+    try {
+      const sent = await sendSms(result.sms.phone, result.sms.message);
+      await (await repo()).setSmsStatus(result.sms.id, sent.status);
+      result.sms.status = sent.status;
+    } catch (err) {
+      console.error("[sms] the thank-you text couldn't be sent:", err.message);
+      result.sms.status = "failed";
+    }
+  }
+  return result;
+}
+
+// Settings > Customer feedback link: the switch for the thank-you text (Admin only)
+async function setFeedbackSms(on, user) {
+  if (on && !inboxConfigured()) {
+    throw new AppError(409, "Set up the online complaint form first (complaint-page/SETUP.md), then restart the server.");
+  }
+  const r = await repo();
+  await r.updateSetting("feedback_sms", on ? 1 : 0);
+  const settings = await r.getSettings();
+  if (settings.feedback_sms === undefined) throw new AppError(503, CMP_UPDATE);
+  return { settings: { feedback_sms: settings.feedback_sms }, inbox: inboxStatus() };
+}
+
+// The online inbox (a Google Sheet behind a small Google Apps Script, complaint-page/Code.gs) holds, per
+// link, only keyed fingerprints, the order number and the last day; never the customer's name or number.
+// It keeps what the customer typed until WashTrack has saved it.
+const inboxState = { lastCheck: null, lastOk: null, lastError: "", lastFound: 0, pendingAck: [] };
+let inboxBusy = false;
+const fingerprint = (text) => "h" + crypto.createHmac("sha256", process.env.COMPLAINT_INBOX_KEY).update(text).digest("hex");
+const phoneDigits = (p) => String(p || "").replace(/\D/g, "");
+function cleanCustomerText(value, max) {
+  return String(value || "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim()
+    .replace(/^'(?=[=+\-@])/, "").slice(0, max);
+}
+
+function inboxStatus() {
+  const time = (d) => (d ? d.toISOString() : null);
+  return {
+    configured: inboxConfigured(), pageUrl: process.env.COMPLAINT_PAGE_URL || "",
+    lastCheck: time(inboxState.lastCheck), lastOk: time(inboxState.lastOk), lastError: inboxState.lastError, lastFound: inboxState.lastFound
+  };
+}
+
+// one complaint or rating sent online -> the database. true = saved, false = skip it (no such link, already saved)
+async function saveInboxItem(item) {
+  const inboxId = String(item.id || "").slice(0, 40);
+  const order = String(item.order || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  if (!inboxId || !order) return false;
+  return withTransaction(async (r) => {
+    if (await r.inboxItemSaved(inboxId)) return false;
+    const link = await r.getLink(order);                  // only released orders that got a link
+    if (!link) return false;
+    const t = await r.getTx(link.txId);
+    if (!t) return false;
+    const message = cleanCustomerText(item.message, 500);
+    if (item.kind === "Feedback") {
+      const stars = Math.min(5, Math.max(1, Math.round(Number(item.stars) || 5)));
+      const id = await r.nextId("cmp", "FB-" + ymd(todayISO()) + "-");
+      await r.insertComplaint({ id, txId: t.id, kind: "Feedback", stars, message: message || null, source: "Link", inboxId });
+      await r.insertLog(t.id, "Feedback", `Feedback ${id}: ${stars} of 5 stars` + (message ? ` - ${message}` : ""), null);
+    } else {
+      const problem = COMPLAINT_PROBLEMS.includes(item.problem) ? item.problem : "Other";
+      const id = await r.nextId("cmp", "CMP-" + ymd(todayISO()) + "-");
+      await r.insertComplaint({ id, txId: t.id, kind: "Complaint", problem, message: message || null, source: "Link", status: "Open", inboxId });
+      await r.insertLog(t.id, "Complaint", `Complaint ${id} sent online: ${problem}`, null);
+    }
+    await r.markLinkUsed(t.id);
+    return true;
+  });
+}
+
+// Every minute: tell the online inbox about new links, collect what customers sent, and confirm (ack)
+// what was saved last time so the inbox deletes it. Anything not confirmed is simply sent again.
+async function syncComplaintInbox() {
+  if (!inboxConfigured() || inboxBusy) return inboxStatus();
+  inboxBusy = true;
+  try {
+    const r = await repo();
+    const links = await cmpDb(() => r.linksToPush());
+    const ack = inboxState.pendingAck.slice();
+    const body = {
+      action: "sync", key: process.env.COMPLAINT_INBOX_KEY, ack,
+      links: links.map((l) => ({
+        lookup: fingerprint(l.code),                                            // the link: ?k=CODE
+        check: fingerprint(l.code + "|" + phoneDigits(l.phone)),                // link + the right number
+        orderCheck: fingerprint(l.txId.toUpperCase() + "|" + phoneDigits(l.phone)), // QR code: order no. + number
+        order: l.txId, expires: Number(l.expiresOn.replace(/-/g, ""))
+      }))
+    };
+    const res = await fetch(process.env.COMPLAINT_INBOX_URL, {
+      method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body),
+      redirect: "follow", signal: AbortSignal.timeout(20000)
+    });
+    let data;
+    try { data = JSON.parse(await res.text()); } catch (e) {
+      throw new Error("The online inbox didn't answer properly. Check COMPLAINT_INBOX_URL, and that the Google script is deployed for \"Anyone\".");
+    }
+    if (!data.ok) {
+      throw new Error(data.error === "key" ? "The online inbox refused the key. COMPLAINT_INBOX_KEY in server/.env must match SHOP_KEY in the Google script."
+        : "The online inbox refused the request: " + (data.error || "unknown problem") + ".");
+    }
+    await r.markLinksPushed(links.map((l) => l.txId));
+    inboxState.pendingAck = inboxState.pendingAck.filter((id) => !ack.includes(id));
+    let found = 0;
+    for (const item of data.items || []) {
+      try {
+        if (await saveInboxItem(item)) found++;
+        inboxState.pendingAck.push(String(item.id));
+      } catch (err) {
+        console.error("[complaints] couldn't save an item from the online inbox (will try again):", err.message);
+      }
+    }
+    if (found) console.log(`[complaints] ${found} new from the online form.`);
+    inboxState.lastOk = new Date();
+    inboxState.lastError = "";
+    inboxState.lastFound = found;
+  } catch (err) {
+    inboxState.lastError = err.name === "TimeoutError" || err.name === "AbortError"
+      ? "The online inbox didn't answer in time. Check the internet connection."
+      : /fetch failed|ENOTFOUND|ECONNREFUSED|EAI_AGAIN/i.test(err.message + (err.cause ? " " + err.cause.code : ""))
+        ? "Can't reach the online inbox. Check the internet connection." : err.message;
+  } finally {
+    inboxState.lastCheck = new Date();
+    inboxBusy = false;
+  }
+  return inboxStatus();
+}
+
+// started by server.js (not by tests): the first check after 5 seconds, then every minute
+function startComplaintSync() {
+  if (!inboxConfigured()) {
+    console.log("  Online complaint form: not set up yet (see complaint-page/SETUP.md).");
+    return;
+  }
+  console.log("  Online complaint form: checking for new complaints every minute.");
+  setTimeout(syncComplaintInbox, 5000).unref();
+  setInterval(syncComplaintInbox, 60 * 1000).unref();
 }
 
 // =====================================================================
@@ -669,6 +938,9 @@ function describeLog(n, user) {
       text = "Delivery " + id + " was delivered by " + m[1] + "." + (m[2] ? " Paid " + moneyIn(m[2]) + " by " + m[3] + "." : "");
     } else if ((m = /^Returned for re-cleaning: (.+)$/.exec(d))) {
       kind = "warning"; title = "Delivery Returned"; text = sentence("Delivery " + id + " came back for re-cleaning: " + m[1]);
+    } else if ((m = /^Incident (\S+) resolved: (.+)$/.exec(d))) {
+      kind = "success"; title = "Incident Resolved";
+      text = "Incident " + m[1] + " for order " + id + " was resolved" + by + ". " + sentence(m[2]);
     }
   } else if (n.action === "Edited") {
     const changes = prettyChanges(d);
@@ -677,6 +949,23 @@ function describeLog(n, user) {
   } else if (n.action === "Deleted") {
     kind = "warning"; title = "Transaction Deleted";
     text = "Transaction " + id + " was deleted" + by + "." + (d ? " " + sentence(d) : "");
+  } else if (n.action === "Complaint") {
+    const who = n.customer || "A customer";
+    if ((m = /^Complaint (\S+) logged \(([^)]+)\): (.+)$/.exec(d))) {
+      kind = "warning"; title = "New Complaint";
+      text = who + " complained about order " + id + " " + m[2] + ": " + sentence(m[3]) + (by ? " Logged" + by + "." : "");
+    } else if ((m = /^Complaint (\S+) sent online: (.+)$/.exec(d))) {
+      kind = "warning"; title = "New Complaint";
+      text = who + " sent a complaint about order " + id + " from the online form: " + sentence(m[2]);
+    } else if ((m = /^Complaint (\S+) resolved: (.+)$/.exec(d))) {
+      kind = "success"; title = "Complaint Resolved";
+      text = "The complaint on order " + id + " was resolved" + by + ". " + sentence(m[2]);
+    }
+  } else if (n.action === "Feedback") {
+    if ((m = /^Feedback (\S+): (\d) of 5 stars(?: - (.+))?$/.exec(d))) {
+      kind = "success"; title = "New Feedback";
+      text = (n.customer || "A customer") + " rated order " + id + " " + m[2] + " of 5 stars." + (m[3] ? " \"" + m[3] + "\"" : "");
+    }
   }
   return {
     id: n.id, txId: n.txId, kind, title, text, at: n.at, ageSec: Math.max(0, n.ageSec),
@@ -748,7 +1037,8 @@ module.exports = {
   CATEGORIES, RETURN_REASONS, todayISO, addDays,
   bootstrap, createTransaction, editTransaction, deleteTransaction, transactionHistory,
   advanceOrder, claimOrder, recordPayment, updateTransactionStatus,
-  assignDelivery, sendOut, markDelivered, markReturned,
+  assignDelivery, sendOut, markDelivered, markReturned, resolveIncident,
+  COMPLAINT_PROBLEMS, logComplaint, resolveComplaint, setFeedbackSms, inboxStatus, syncComplaintInbox, startComplaintSync,
   assignPickup, cancelAppointment, createExpense, updateSettings, addStaff, setStaffActive,
   submitFeedback, notifications, markNotificationRead, deleteNotification, markAllNotificationsRead,
   getPhoto, savePhoto, deletePhoto, photoVersions

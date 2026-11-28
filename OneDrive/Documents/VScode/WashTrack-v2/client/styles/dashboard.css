@@ -9,7 +9,7 @@
   --indigo: #4f46e5;
   --pink: #d946ef;
   --teal: #14b8a6;
-  --cyan: #22d3ee;
+  --cyan: #60a5fa;          /* links, "In progress" and keyboard focus: a plain blue */
   --chart-grid: #262b4d;
   --chart-axis: #8e94bb;
   --chart-label: #e8eaf8;
@@ -75,10 +75,10 @@ body {
 }
 
 .grp {
-  font-size: .7rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--pink);
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--muted);
+  opacity: .8;
   margin: 16px 8px 4px
 }
 
@@ -97,8 +97,8 @@ body {
 
 .side a.active {
   color: #fff;
-  background: linear-gradient(90deg, rgba(124, 58, 237, .55), rgba(124, 58, 237, .1));
-  border-left: 3px solid var(--pink)
+  background: rgba(124, 58, 237, .22);
+  border-left: 3px solid var(--violet)
 }
 
 .side-foot {
@@ -200,14 +200,6 @@ html[data-theme="light"] .side a#logout:hover {
   font-size: 1.9rem
 }
 
-.g1 {
-  background: linear-gradient(135deg, #c084fc, #e879f9)
-}
-
-.g2 {
-  background: linear-gradient(135deg, #14b8a6, #22d3ee)
-}
-
 .mini {
   background: var(--card);
   border: 1px solid var(--line)
@@ -287,11 +279,11 @@ svg {
 }
 
 .d.a {
-  background: var(--cyan)
+  background: var(--violet)
 }
 
 .d.b {
-  background: var(--pink);
+  background: #94a3b8;
   margin-left: 10px
 }
 
@@ -371,7 +363,7 @@ td {
 }
 
 .s-t {
-  background: rgba(34, 211, 238, .15);
+  background: rgba(96, 165, 250, .15);
   color: var(--cyan)
 }
 
@@ -502,16 +494,6 @@ td {
 
 /* ---------- POLISH ---------- */
 .kpi,
-.card {
-  transition: all .2s ease
-}
-
-.kpi:hover,
-.card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .35)
-}
-
 .kpi small {
   font-size: .78rem;
   opacity: .95
@@ -579,7 +561,7 @@ select {
   min-width: 22px;
   padding: 1px 7px;
   border-radius: 99px;
-  background: var(--pink);
+  background: var(--violet);
   color: #fff;
   font-size: .72rem;
   font-weight: 700;
@@ -665,7 +647,7 @@ select {
 }
 
 .tabs button.on {
-  background: linear-gradient(135deg, var(--indigo), var(--violet));
+  background: var(--violet);
   color: #fff
 }
 
@@ -679,11 +661,11 @@ select {
   font-size: .88rem;
   color: #fff;
   cursor: pointer;
-  background: linear-gradient(135deg, var(--indigo), var(--violet))
+  background: var(--violet)
 }
 
 .btn:hover {
-  filter: brightness(1.12)
+  background: #6d28d9
 }
 
 .btn:disabled {
@@ -703,7 +685,11 @@ select {
 }
 
 .btn.danger {
-  background: linear-gradient(135deg, #be185d, var(--pink))
+  background: #e11d48
+}
+
+.btn.danger:hover {
+  background: #be123c
 }
 
 .btn.sm {
@@ -982,23 +968,23 @@ html {
   display: block;
   height: 100%;
   border-radius: 4px;
-  background: linear-gradient(90deg, #22d3ee, #06b6d4)
+  background: var(--violet)
 }
 
 .bars li:nth-child(2) s {
-  background: linear-gradient(90deg, #8b5cf6, #a78bfa)
+  background: #60a5fa
 }
 
 .bars li:nth-child(3) s {
-  background: linear-gradient(90deg, #f97316, #fb923c)
+  background: #f59e0b
 }
 
 .bars li:nth-child(4) s {
-  background: linear-gradient(90deg, #ec4899, #f472b6)
+  background: #94a3b8
 }
 
 .bars li:nth-child(5) s {
-  background: linear-gradient(90deg, #14b8a6, #2dd4bf)
+  background: var(--teal)
 }
 
 /* Dropdown lists: black text on white (a focused select's see-through background made them unreadable) */
@@ -1033,7 +1019,8 @@ select[name="category"] option:first-child {
   place-items: center;
   font-weight: 700;
   font-size: .85rem;
-  background: linear-gradient(135deg, var(--indigo), var(--pink));
+  color: #fff;
+  background: var(--violet);
   flex-shrink: 0
 }
 
@@ -1191,11 +1178,9 @@ dialog label {
 }
 
 .role-tag {
-  font-size: .7rem;
+  font-size: .75rem;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--cyan)
+  color: var(--muted)
 }
 
 .kpi.mini.warn b {
@@ -1248,8 +1233,8 @@ dialog label {
 }
 
 .alert.info {
-  background: rgba(34, 211, 238, .08);
-  border-color: rgba(34, 211, 238, .35);
+  background: rgba(96, 165, 250, .08);
+  border-color: rgba(96, 165, 250, .35);
   color: #a5f3fc
 }
 
@@ -1264,10 +1249,8 @@ dialog label {
 }
 
 .form legend {
-  font-size: .72rem;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--pink);
+  font-size: .85rem;
+  color: var(--text);
   font-weight: 700;
   padding-right: 8px
 }
@@ -1384,7 +1367,7 @@ dialog label {
 }
 
 .choices input:checked+span {
-  background: linear-gradient(135deg, var(--indigo), var(--violet));
+  background: var(--violet);
   border-color: transparent;
   color: #fff
 }
@@ -1460,7 +1443,7 @@ dialog label {
 
 .pin-shop span {
   display: block;
-  background: var(--pink);
+  background: var(--violet);
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -1611,15 +1594,15 @@ table.sum td {
 .budget s {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, var(--teal), var(--cyan))
+  background: var(--teal)
 }
 
 .budget i.near s {
-  background: linear-gradient(90deg, #f59e0b, #facc15)
+  background: #f59e0b
 }
 
 .budget i.over s {
-  background: linear-gradient(90deg, #be185d, #f43f5e)
+  background: #f43f5e
 }
 
 .budget b.near {
@@ -1723,8 +1706,111 @@ label.inline input {
   }
 }
 
-.kpi.g2.is-neg {
-  background: linear-gradient(135deg, #9d174d, #f43f5e)
+/* ---------- Customer Complaints page ---------- */
+.cmp-table td {
+  vertical-align: top
+}
+
+.cmp-table td:nth-child(4) {
+  white-space: normal;
+  min-width: 240px;
+  max-width: 420px
+}
+
+.cmp-table tr.cmp-open td:first-child {
+  box-shadow: inset 3px 0 0 #f59e0b
+}
+
+.cmp-status .btn {
+  display: block;
+  margin-top: 6px
+}
+
+.cmp-note {
+  display: block;
+  max-width: 240px;
+  margin-top: 4px;
+  white-space: normal;
+  font-size: .78rem;
+  line-height: 1.35
+}
+
+.cmp-stars {
+  color: #f59e0b;
+  letter-spacing: 1px;
+  font-size: 1rem
+}
+
+.cmp-stars .off {
+  color: var(--line)
+}
+
+.cmp-open-note {
+  display: block;
+  margin-top: 4px
+}
+
+#cmpTabs button {
+  white-space: nowrap
+}
+
+#cmpInbox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px
+}
+
+#cmpInbox .good {
+  color: #2dd4bf
+}
+
+html[data-theme="light"] #cmpInbox .good {
+  color: #0f766e
+}
+
+.cmp-url {
+  word-break: break-all
+}
+
+/* incident log: the longer columns may wrap, so Status (and its Resolve button) always fits in the card */
+#incBody td {
+  white-space: normal
+}
+
+#incBody td:nth-child(-n+3) {
+  white-space: nowrap
+}
+
+#incBody td:last-child .btn {
+  display: block;
+  margin-top: 6px
+}
+
+/* incident log: what was agreed with the customer, under "Resolved" */
+.inc-note {
+  display: inline-block;
+  max-width: 220px;
+  margin-top: 4px;
+  white-space: normal;
+  font-size: .78rem;
+  line-height: 1.35
+}
+
+/* Net income on Income Reports: a normal card, the amount in green (or red when below zero) */
+.kpi.net b {
+  color: #2dd4bf
+}
+
+.kpi.net.is-neg b {
+  color: #fb7185
+}
+
+html[data-theme="light"] .kpi.net b {
+  color: #0f766e
+}
+
+html[data-theme="light"] .kpi.net.is-neg b {
+  color: #be123c
 }
 
 .mbody .bill {
@@ -1887,8 +1973,7 @@ label.inline input {
 
 .chart-controls .tabs button.on {
   background: var(--violet);
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(124, 58, 237, 0.3)
+  color: #fff
 }
 
 /* Dashboard Grid Layout */
@@ -1933,11 +2018,6 @@ label.inline input {
   cursor: grabbing
 }
 
-.chart-card-modern:hover {
-  border-color: var(--violet);
-  box-shadow: 0 4px 16px rgba(124, 58, 237, 0.15)
-}
-
 .chart-card-modern h3 {
   font-size: 1.1rem;
   font-weight: 700;
@@ -1946,11 +2026,8 @@ label.inline input {
 }
 
 .chart-card-modern .chart-label {
-  font-size: 0.75rem;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  font-weight: 500
+  font-size: 0.82rem;
+  color: var(--muted)
 }
 
 .chart-controls-inline {
@@ -2092,7 +2169,7 @@ html[data-theme="light"] .side a:hover {
 
 html[data-theme="light"] .side a.active {
   color: #4c1d95;
-  background: linear-gradient(90deg, rgba(124, 58, 237, .18), rgba(124, 58, 237, .04))
+  background: rgba(124, 58, 237, .1)
 }
 
 html[data-theme="light"] tbody tr:hover td {
@@ -2104,19 +2181,9 @@ html[data-theme="light"] .btn.ghost:hover {
   color: var(--text)
 }
 
-html[data-theme="light"] .kpi:hover,
-html[data-theme="light"] .card:hover {
-  box-shadow: 0 12px 26px rgba(28, 31, 54, .12)
-}
-
 html[data-theme="light"] .card,
 html[data-theme="light"] .kpi.mini {
   box-shadow: 0 1px 3px rgba(28, 31, 54, .06)
-}
-
-html[data-theme="light"] .g1,
-html[data-theme="light"] .g2 {
-  color: #fff
 }
 
 html[data-theme="light"] .sample {
@@ -2131,8 +2198,8 @@ html[data-theme="light"] .s-p {
 }
 
 html[data-theme="light"] .s-t {
-  background: rgba(34, 211, 238, .18);
-  color: #0e7490
+  background: rgba(96, 165, 250, .18);
+  color: #1d4ed8
 }
 
 html[data-theme="light"] .s-d {
@@ -2198,9 +2265,12 @@ html[data-theme="light"] .budget b.over {
 
 /* links and small accents */
 html[data-theme="light"] .link,
-html[data-theme="light"] .acct summary,
+html[data-theme="light"] .acct summary {
+  color: #1d4ed8
+}
+
 html[data-theme="light"] .role-tag {
-  color: #0e7490
+  color: var(--muted)
 }
 
 html[data-theme="light"] .map {
@@ -2302,7 +2372,7 @@ html[data-theme="light"] .chart-controls .tabs {
   font-weight: 700;
   font-size: .9rem;
   color: #fff;
-  background: linear-gradient(135deg, var(--indigo), var(--violet))
+  background: var(--violet)
 }
 
 .step-head h3 {
@@ -2371,7 +2441,7 @@ html[data-theme="light"] .chart-controls .tabs {
 
 .tx-layout.stacked .tx-grid {
   grid-template-columns: 1fr;
-  grid-template-areas: "customer" "laundry" "return" "payment"
+  grid-template-areas: "customer" "laundry" "payment" "return"
 }
 
 @media (max-width:1100px) {
@@ -2387,7 +2457,7 @@ html[data-theme="light"] .chart-controls .tabs {
 @media (max-width:760px) {
   .tx-grid {
     grid-template-columns: 1fr;
-    grid-template-areas: "customer" "laundry" "return" "payment"
+    grid-template-areas: "customer" "laundry" "payment" "return"
   }
 
   .tx-step .fgrid,
@@ -2472,7 +2542,7 @@ html[data-theme="light"] .chart-controls .tabs {
 }
 
 #page-reports .bars s {
-  background: linear-gradient(90deg, var(--cyan), var(--violet))
+  background: var(--violet)
 }
 
 @media (max-width:1000px) {
@@ -2638,7 +2708,7 @@ html[data-theme="light"] .bk-bad {
 /* ===== All Transactions: cleaner layout ===== */
 #page-records table { table-layout: fixed; width: 100%; }
 #page-records th {
-  font-size: .72rem; text-transform: uppercase; letter-spacing: .6px;
+  font-size: .8rem;
   padding: 12px 8px; white-space: nowrap;
 }
 #page-records td { padding: 12px 8px; vertical-align: middle; font-size: .85rem; }
@@ -3020,10 +3090,10 @@ html[data-theme="light"] .bk-bad {
   right: 0;
   z-index: 60;
   width: min(400px, calc(100vw - 24px));
-  background: linear-gradient(180deg, #1d1a40 0%, #16152f 100%);
-  border: 1.5px solid rgba(139, 92, 246, .9);
-  border-radius: 16px;
-  box-shadow: 0 0 0 1px rgba(124, 58, 237, .25), 0 0 28px rgba(124, 58, 237, .38), 0 22px 44px rgba(0, 0, 0, .55)
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, .45)
 }
 
 /* the little arrow pointing at the bell (placed by notifications.js) */
@@ -3034,9 +3104,9 @@ html[data-theme="light"] .bk-bad {
   right: var(--caret-right, 180px);
   width: 14px;
   height: 14px;
-  background: #1d1a40;
-  border-top: 1.5px solid rgba(139, 92, 246, .9);
-  border-left: 1.5px solid rgba(139, 92, 246, .9);
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
   border-top-left-radius: 3px;
   transform: rotate(45deg)
 }
@@ -3370,13 +3440,13 @@ html[data-theme="light"] .notif-all:hover {
 
 html[data-theme="light"] .notif-panel {
   background: #fff;
-  border-color: rgba(124, 58, 237, .55);
-  box-shadow: 0 0 0 1px rgba(124, 58, 237, .1), 0 0 22px rgba(124, 58, 237, .16), 0 20px 40px rgba(28, 31, 54, .16)
+  border-color: var(--line);
+  box-shadow: 0 18px 40px rgba(28, 31, 54, .16)
 }
 
 html[data-theme="light"] .notif-panel::before {
   background: #fff;
-  border-color: rgba(124, 58, 237, .55)
+  border-color: var(--line)
 }
 
 html[data-theme="light"] .notif-item:hover,

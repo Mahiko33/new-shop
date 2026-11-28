@@ -86,7 +86,8 @@ function formatPercent(val, total) {
 // =====================================================================
 // RECORDS - a copy of the database rows the pages are showing
 // =====================================================================
-var DB = { tx: [], exp: [], appt: [], inc: [] };
+var DB = { tx: [], exp: [], appt: [], inc: [], cmp: [] };   // cmp = customer complaints and feedback
+var CMP_READY = true;     // false until the database update (update-2026-11.sql, part 6) is done
 var cache = { txById: null, expById: null, apptById: null, incById: null };
 
 // orders that count (deleted orders are kept for the record but never counted)
@@ -143,7 +144,7 @@ async function accountChanged() {
   try { now = (await (await fetch("/api/me")).json()).user; } catch (e) { /* the message works without the name */ }
   var who = now ? "<b>" + esc(now.name) + "</b> (" + esc(now.role) + ")" : "another account";
   // a reminder at the top of the page that stays until the page is reloaded
-  $("status").textContent = "⚠ This browser is now logged in as " + (now ? now.name + " (" + now.role + ")" : "another account") +
+  $("status").textContent = "This browser is now logged in as " + (now ? now.name + " (" + now.role + ")" : "another account") +
     ". Reload the page (F5) to continue.";
   $("status").hidden = false;
   if ($("modal").open) return;                    // a pop-up is already open: the reminder above says it
@@ -170,6 +171,7 @@ async function loadAll() {
   CURRENT_USER = data.user;
   MY_PHOTO = data.myPhoto || null;
   DB.tx = data.tx; DB.exp = data.exp; DB.appt = data.appt; DB.inc = data.inc;
+  DB.cmp = data.cmp || []; CMP_READY = data.cmpReady !== false;
 }
 
 // Put a record the server sent back into our copy (replace it, or add it if new)
@@ -189,6 +191,7 @@ function applyResult(result) {
   if (result.expense) upsert("exp", result.expense);
   if (result.incident) upsert("inc", result.incident);
   (result.incidents || []).forEach(function (i) { upsert("inc", i); });
+  if (result.complaint) upsert("cmp", result.complaint);
   if (result.settings) applySettings(result.settings);
   if (result.staffList) { STAFF_LIST = result.staffList; STAFF = STAFF_LIST.filter(function (s) { return s.active; }).map(function (s) { return s.name; }); }
   return result;

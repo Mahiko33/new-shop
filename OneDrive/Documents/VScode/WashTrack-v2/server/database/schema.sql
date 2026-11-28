@@ -16,6 +16,8 @@ USE WashTrack;
 GO
 
 /* ---------- Start clean (drop in reverse order of dependencies) ---------- */
+DROP TABLE IF EXISTS complaint_links;
+DROP TABLE IF EXISTS customer_complaints;
 DROP TABLE IF EXISTS user_photos;
 DROP TABLE IF EXISTS notification_state;
 DROP TABLE IF EXISTS notification_marks;
@@ -225,6 +227,43 @@ CREATE TABLE incidents (
     CONSTRAINT fk_incident_staff FOREIGN KEY (staff_id) REFERENCES delivery_staff(staff_id)
 );
 
+/* ---------- Customer complaints and feedback (the Customer Complaints page) ----------
+   From the online link in the thank-you text, or typed in by staff (call, Messenger, walk-in). */
+CREATE TABLE customer_complaints (
+    complaint_id VARCHAR(20)   NOT NULL PRIMARY KEY,  -- CMP-261128-01 (complaint) or FB-261128-01 (feedback)
+    tx_id        VARCHAR(20)   NOT NULL,
+    kind         VARCHAR(10)   NOT NULL,              -- Complaint or Feedback
+    problem      NVARCHAR(60)  NULL,                  -- complaints: what went wrong
+    stars        TINYINT       NULL,                  -- feedback: 1 to 5
+    message      NVARCHAR(500) NULL,                  -- what the customer said
+    source       VARCHAR(12)   NOT NULL,              -- Link, Call, Messenger or Walk-in
+    status       VARCHAR(10)   NULL,                  -- complaints: Open or Resolved (feedback: empty)
+    resolution   NVARCHAR(200) NULL,                  -- what the owner agreed with the customer
+    logged_by    INT           NULL,                  -- who typed it in (empty = the customer sent it online)
+    resolved_by  INT           NULL,
+    inbox_id     VARCHAR(40)   NULL,                  -- the online inbox's id, so nothing is saved twice
+    created_at   DATETIME2(0)  NOT NULL DEFAULT SYSDATETIME(),
+    resolved_at  DATETIME2(0)  NULL,
+    CONSTRAINT fk_cmp_tx       FOREIGN KEY (tx_id) REFERENCES transactions(tx_id),
+    CONSTRAINT fk_cmp_logged   FOREIGN KEY (logged_by) REFERENCES users(user_id),
+    CONSTRAINT fk_cmp_resolved FOREIGN KEY (resolved_by) REFERENCES users(user_id),
+    CONSTRAINT ck_cmp_kind     CHECK (kind IN ('Complaint', 'Feedback')),
+    CONSTRAINT ck_cmp_source   CHECK (source IN ('Link', 'Call', 'Messenger', 'Walk-in')),
+    CONSTRAINT ck_cmp_stars    CHECK (stars IS NULL OR stars BETWEEN 1 AND 5)
+);
+
+/* the random code in each order's feedback link (?k=K7Q2XA), made when the order is claimed or delivered */
+CREATE TABLE complaint_links (
+    tx_id      VARCHAR(20)  NOT NULL PRIMARY KEY,
+    code       VARCHAR(10)  NOT NULL,
+    expires_on DATE         NOT NULL,                 -- the link works for 7 days
+    pushed     BIT          NOT NULL DEFAULT 0,       -- already sent to the online inbox?
+    used_at    DATETIME2(0) NULL,                     -- the customer sent their report
+    created_at DATETIME2(0) NOT NULL DEFAULT SYSDATETIME(),
+    CONSTRAINT uq_link_code UNIQUE (code),
+    CONSTRAINT fk_link_tx FOREIGN KEY (tx_id) REFERENCES transactions(tx_id)
+);
+
 /* ---------- Expenses ("Other" must say what it was) ---------- */
 CREATE TABLE expenses (
     expense_id   VARCHAR(20)   NOT NULL PRIMARY KEY,   -- e.g. EX-261024-01
@@ -322,7 +361,8 @@ INSERT INTO settings (setting_key, setting_value, label) VALUES
     ('delivery_max_km',   N'10',        N'Farthest delivery (km)'),
     ('expense_budget',    N'75000',     N'Monthly expense budget (PHP)'),
     ('sales_target',      N'120000',    N'Monthly sales target (PHP)'),
-    ('budget_warn_pct',   N'80',        N'Warn when expenses reach this % of the budget');
+    ('budget_warn_pct',   N'80',        N'Warn when expenses reach this % of the budget'),
+    ('feedback_sms',      N'0',         N'Thank-you text with the feedback link (1 = on)');
 GO
 
 /* ---------- Login used by the Node.js server ----------

@@ -121,6 +121,16 @@ app.post("/api/deliveries/:id/assign", route((req) => svc.assignDelivery(req.par
 app.post("/api/deliveries/:id/send", route((req) => svc.sendOut(req.params.id, me(req))));
 app.post("/api/deliveries/:id/delivered", route((req) => svc.markDelivered(req.params.id, req.body.method, me(req))));
 app.post("/api/deliveries/:id/returned", route((req) => svc.markReturned(req.params.id, req.body.reason, me(req))));
+// the owner talked to the customer: mark the incident resolved (Admin only)
+app.post("/api/incidents/:id/resolve", adminOnly, route((req) => svc.resolveIncident(req.params.id, req.body.note, me(req))));
+
+// customer complaints and feedback: anyone logs a complaint that came by phone / Messenger / walk-in;
+// only the Admin resolves them and manages the online complaint form
+app.post("/api/transactions/:id/complaints", route((req) => svc.logComplaint(req.params.id, req.body, me(req))));
+app.post("/api/complaints/:id/resolve", adminOnly, route((req) => svc.resolveComplaint(req.params.id, req.body.note, me(req))));
+app.get("/api/complaints/inbox", adminOnly, route(() => ({ inbox: svc.inboxStatus() })));
+app.post("/api/complaints/inbox/check", adminOnly, route(async () => ({ inbox: await svc.syncComplaintInbox() })));
+app.put("/api/complaints/link-setting", adminOnly, route((req) => svc.setFeedbackSms(req.body.on === true, me(req))));
 
 app.post("/api/appointments/:id/assign", route((req) => svc.assignPickup(req.params.id, req.body.staff)));
 app.post("/api/appointments/:id/cancel", route((req) => svc.cancelAppointment(req.params.id)));
@@ -194,6 +204,7 @@ function start() {
       if (!process.env.DEVELOPER_EMAIL) console.log("  Problem reports are saved in the database only, because DEVELOPER_EMAIL is not set in .env.");
       console.log("  Backups are saved in: " + backup.folder());
       backup.startAutoBackup();
+      svc.startComplaintSync();                         // the online complaint form (if set up in .env)
       resolve(server);
     });
     server.on("error", reject);

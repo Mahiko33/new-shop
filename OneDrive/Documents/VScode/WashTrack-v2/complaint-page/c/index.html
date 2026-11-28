@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fronia Laundry - Feedback</title>
+<style>
+/* Fronia Laundry customer feedback page (GitHub Pages). Phone first; the same purple as WashTrack. */
+:root {
+  --bg: #f3f4fa; --card: #ffffff; --line: #e1e3ef; --text: #1c1f36; --muted: #5f6588;
+  --accent: #7c3aed; --accent-hover: #6d28d9; --good: #0f766e; --good-soft: rgba(20, 184, 166, .14);
+  --bad: #be123c; --warn-soft: rgba(245, 158, 11, .16); --star: #f59e0b;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0e1d; --card: #171b34; --line: #262b4d; --text: #e8eaf8; --muted: #8e94bb;
+    --good: #2dd4bf; --good-soft: rgba(45, 212, 191, .14); --bad: #fb7185; --warn-soft: rgba(251, 191, 36, .14);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif; line-height: 1.45;
+  padding: max(20px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 32px max(16px, env(safe-area-inset-left, 0px));
+}
+main { max-width: 440px; margin: 0 auto; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px 18px; display: flex; flex-direction: column; gap: 16px; }
+.brand { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.brand b { font-size: 1.15rem; letter-spacing: .06em; }
+.brand span { color: var(--muted); font-size: .9rem; }
+h1 { font-size: 1.15rem; margin: 0; text-align: center; }
+p { margin: 0; }
+form { display: flex; flex-direction: column; gap: 14px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button { padding: 11px 6px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-weight: 700; font-size: .92rem; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+label, .label { display: flex; flex-direction: column; gap: 6px; font-size: .88rem; font-weight: 700; color: var(--muted); }
+input, select, textarea { font: inherit; font-size: 1rem; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; width: 100%; }
+textarea { resize: vertical; min-height: 96px; }
+input:focus, select:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hint { font-weight: 400; font-size: .8rem; }
+.stars { display: flex; gap: 6px; }
+.stars button { border: 0; background: none; font-size: 2.1rem; line-height: 1; padding: 0 2px; color: var(--line); cursor: pointer; }
+.stars button.on { color: var(--star); }
+.send { border: 0; border-radius: 12px; padding: 13px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 1rem; cursor: pointer; }
+.send:hover { background: var(--accent-hover); }
+.send:disabled { opacity: .6; cursor: wait; }
+.err { color: var(--bad); font-size: .88rem; min-height: 1.2em; }
+.privacy { color: var(--muted); font-size: .78rem; text-align: center; }
+.msg { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 10px 0; }
+.icon { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; font-size: 1.7rem; font-weight: 700; background: var(--good-soft); color: var(--good); }
+.icon.warn { background: var(--warn-soft); color: var(--text); }
+.msg p { color: var(--muted); }
+.loading { text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header class="brand">
+    <b>FRONIA LAUNDRY</b>
+    <span id="orderLine">Feedback and complaints</span>
+  </header>
+
+  <p class="loading" id="loading">Loading…</p>
+
+  <form id="form" novalidate hidden>
+    <div class="seg" role="group" aria-label="What would you like to do?">
+      <button type="button" id="segProblem" aria-pressed="true">Report a problem</button>
+      <button type="button" id="segFeedback" aria-pressed="false">Give feedback</button>
+    </div>
+
+    <label for="order" id="orderField" hidden>Order number <span class="hint">It's in our text message and starts with FL-</span>
+      <input id="order" autocomplete="off" autocapitalize="characters" placeholder="FL-261128-02" maxlength="20">
+    </label>
+
+    <label for="problem" id="problemField">What went wrong?
+      <select id="problem">
+        <option>Stain still on garment</option>
+        <option>Missing or wrong item</option>
+        <option>Item damaged</option>
+        <option>Not satisfied with cleaning</option>
+        <option>Late</option>
+        <option>Other</option>
+      </select>
+    </label>
+
+    <div class="label" id="starsField" hidden>How was your laundry?
+      <div class="stars" id="stars" role="group" aria-label="Rating"></div>
+    </div>
+
+    <label for="message"><span id="messageLabel">Tell us what happened</span>
+      <textarea id="message" maxlength="500" placeholder="e.g. My white blouse still has a coffee stain on the front."></textarea>
+    </label>
+
+    <label for="phone">Your mobile number <span class="hint">The number you gave the shop</span>
+      <input id="phone" type="tel" inputmode="numeric" autocomplete="tel" placeholder="0917 123 4567" maxlength="16">
+    </label>
+
+    <p class="err" id="err" role="alert"></p>
+    <button type="submit" class="send" id="send">Send</button>
+    <p class="privacy">We only use this to contact you about your order. Fronia Laundry will never ask for your password or payment here.</p>
+  </form>
+
+  <section class="msg" id="done" hidden>
+    <span class="icon" id="doneIcon">✓</span>
+    <h1 id="doneTitle">Thank you!</h1>
+    <p id="doneText"></p>
+  </section>
+</main>
+
+<script>
+// ===== set these two after following SETUP.md =====
+var INBOX_URL = "PASTE_THE_GOOGLE_WEB_APP_URL_HERE";   // SETUP.md, step 1 (ends with /exec)
+var SHOP_PHONE = "";                                    // optional: the shop's number, shown when customers should call
+
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var params = new URLSearchParams(location.search);
+  var code = (params.get("k") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  var kind = "Complaint", stars = 5, order = "";
+  var call = SHOP_PHONE ? " Please call the shop at " + SHOP_PHONE + "." : " Please call the shop.";
+
+  var ERRORS = {
+    phone_format: "Enter your 11-digit mobile number, like 0917 123 4567.",
+    phone: "This number doesn't match the order. Use the mobile number you gave the shop.",
+    order: "We couldn't find that order with this mobile number. Check the order number in our text message (it starts with FL-).",
+    order_missing: "Enter your order number. It's in our text message and starts with FL-.",
+    message: "Please tell us what happened (at least 5 characters).",
+    not_found: "We couldn't find this link." + call,
+    used: "You already sent a report for this order. For anything else," + call.replace(" Please", "").toLowerCase(),
+    expired: "This link has expired." + call
+  };
+
+  function showMessage(icon, title, text) {
+    $("loading").hidden = true; $("form").hidden = true; $("done").hidden = false;
+    $("doneIcon").textContent = icon;
+    $("doneIcon").className = "icon" + (icon === "✓" ? "" : " warn");
+    $("doneTitle").textContent = title;
+    $("doneText").textContent = text;
+  }
+  function showForm() {
+    $("loading").hidden = true; $("done").hidden = true; $("form").hidden = false;
+    $("orderField").hidden = !!code;                  // from the QR code (no link code): the customer types the order number
+    $("orderLine").textContent = order ? "Order " + order : "Feedback and complaints";
+  }
+  function setKind(k) {
+    kind = k;
+    var fb = k === "Feedback";
+    $("segProblem").setAttribute("aria-pressed", String(!fb));
+    $("segFeedback").setAttribute("aria-pressed", String(fb));
+    $("problemField").hidden = fb;
+    $("starsField").hidden = !fb;
+    $("messageLabel").textContent = fb ? "Comment (optional)" : "Tell us what happened";
+    $("message").placeholder = fb ? "e.g. Very fast, and my clothes smell great." : "e.g. My white blouse still has a coffee stain on the front.";
+    $("err").textContent = "";
+  }
+  function drawStars() {
+    $("stars").innerHTML = "";
+    for (var i = 1; i <= 5; i++) {
+      var b = document.createElement("button");
+      b.type = "button"; b.textContent = "★"; b.dataset.star = i;
+      b.className = i <= stars ? "on" : "";
+      b.setAttribute("aria-label", i + (i === 1 ? " star" : " stars"));
+      b.setAttribute("aria-pressed", String(i === stars));
+      $("stars").appendChild(b);
+    }
+  }
+
+  $("segProblem").addEventListener("click", function () { setKind("Complaint"); });
+  $("segFeedback").addEventListener("click", function () { setKind("Feedback"); });
+  $("stars").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-star]");
+    if (b) { stars = Number(b.dataset.star); drawStars(); }
+  });
+
+  $("form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var phone = $("phone").value.replace(/\D/g, "");
+    if (phone.length === 12 && phone.indexOf("63") === 0) phone = "0" + phone.slice(2);
+    if (phone.length === 10 && phone.charAt(0) === "9") phone = "0" + phone;
+    var message = $("message").value.trim();
+    var typedOrder = $("order").value.trim().toUpperCase();
+    var problem = "";
+    if (!code && !typedOrder) problem = ERRORS.order_missing;
+    else if (kind === "Complaint" && message.length < 5) problem = ERRORS.message;
+    else if (!/^09\d{9}$/.test(phone)) problem = ERRORS.phone_format;
+    $("err").textContent = problem;
+    if (problem) return;
+
+    $("send").disabled = true; $("send").textContent = "Sending…";
+    fetch(INBOX_URL, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },      // a "simple" request: no preflight
+      body: JSON.stringify({
+        action: "submit", k: code, order: code ? "" : typedOrder, phone: phone,
+        kind: kind, problem: kind === "Complaint" ? $("problem").value : "", stars: kind === "Feedback" ? stars : null, message: message
+      })
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (d) {
+        if (d.ok) {
+          showMessage("✓", "Thank you!", kind === "Feedback"
+            ? "Thanks for your feedback. It helps us serve you better."
+            : "We received your report and will contact you soon.");
+        } else if (d.error === "used" || d.error === "expired" || d.error === "not_found") {
+          showMessage("!", d.error === "used" ? "Already sent" : "Link not available", ERRORS[d.error]);
+        } else {
+          $("err").textContent = ERRORS[d.error] || "Something went wrong. Please try again in a minute.";
+        }
+      })
+      .catch(function () { $("err").textContent = "Couldn't send. Check your internet connection and try again."; })
+      .then(function () { $("send").disabled = false; $("send").textContent = "Send"; });
+  });
+
+  setKind("Complaint");
+  drawStars();
+
+  if (/^PASTE_/.test(INBOX_URL)) { showMessage("!", "Not set up yet", "This form isn't connected yet." + call); return; }
+  if (!code) { showForm(); return; }                    // opened from the QR code at the counter
+  fetch(INBOX_URL + "?k=" + encodeURIComponent(code))
+    .then(function (res) { return res.json(); })
+    .then(function (d) {
+      if (!d.ok && d.error === "not_found") return showMessage("!", "Link not available", ERRORS.not_found);
+      if (d.ok && d.used) return showMessage("!", "Already sent", ERRORS.used);
+      if (d.ok && d.expired) return showMessage("!", "Link not available", ERRORS.expired);
+      order = d.ok ? d.order : "";                      // couldn't check: they can still try to send
+      showForm();
+    })
+    .catch(function () { showForm(); });
+})();
+</script>
+</body>
+</html>

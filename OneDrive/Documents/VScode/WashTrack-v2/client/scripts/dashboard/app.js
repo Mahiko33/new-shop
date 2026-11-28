@@ -4,9 +4,9 @@
 // =====================================================================
 var TITLES = {
   dashboard: "Owner Dashboard", transactions: "New Transaction", records: "All Transactions", deliveries: "Deliveries",
-  expenses: "Expenses", reports: "Income Reports", settings: "Settings", account: "My Account"
+  complaints: "Customer Complaints", expenses: "Expenses", reports: "Income Reports", settings: "Settings", account: "My Account"
 };
-var ADMIN_PAGES = ["dashboard", "expenses", "reports", "settings"];
+var ADMIN_PAGES = ["dashboard", "complaints", "expenses", "reports", "settings"];
 var current = "";
 
 // ===================== MENU / PAGE SWITCHING =====================
@@ -39,6 +39,7 @@ function updateBadges() {
     return t.delivery && t.status !== "Released" &&
       (t.delivery.status === "In transit" || t.delivery.status === "Returned" || t.status === "Finished");
   }).length);
+  setBadge("b-cmp", DB.cmp.filter(function (c) { return c.status === "Open"; }).length);   // open customer complaints
 }
 function setBadge(id, n) { $(id).textContent = n || ""; $(id).hidden = !n; }
 
@@ -61,7 +62,7 @@ async function run(promise, message) {
     if (typeof message === "function") message = message(result);
     if (message) toast(message, "good");
   } catch (ex) {
-    toast("⚠ " + esc(ex.message), "bad");
+    toast(esc(ex.message), "bad");
   }
   refresh();
 }
@@ -175,7 +176,7 @@ document.addEventListener("click", async function (e) {
             return "<li><b>" + esc(x.action) + "</b> · " + esc(x.at) + " · " + esc(x.who) + (x.details ? '<br><span class="muted">' + esc(x.details) + "</span>" : "") + "</li>";
           }).join("") + "</ul>" : '<p class="muted">No changes recorded for this order (sample data).</p>'
         });
-      } catch (ex) { toast("⚠ " + esc(ex.message), "bad"); }
+      } catch (ex) { toast(esc(ex.message), "bad"); }
       break;
     case "send":
       run(api("POST", "/api/deliveries/" + enc + "/send"), "<b>" + id + "</b> is out for delivery with " + esc(t.delivery.staff) + ".");
@@ -198,6 +199,24 @@ document.addEventListener("click", async function (e) {
       if (!okRet) return;
       run(api("POST", "/api/deliveries/" + enc + "/returned", { reason: document.getElementById("retReason").value }),
         "<b>" + id + "</b> logged as returned. It's back to In progress.");
+      break;
+    case "resolve-incident":                // the owner talked to the customer about a returned delivery
+      var inc = dbFind("inc", id);
+      if (!inc) return;
+      var okRes = await modal({
+        title: "Mark " + id + " as resolved?", ok: "Mark as resolved",
+        html: "<p>Order <b>" + esc(inc.txId) + "</b> · " + esc(inc.customer) + " · " + esc(inc.phone) + "</p>" +
+          '<p class="muted note">Reason: ' + esc(inc.reason) + "</p>" +
+          '<label class="mlabel">What did you agree with the customer? <small>(optional)</small>' +
+          '<textarea id="resNote" rows="2" maxlength="200" placeholder="e.g. Called the customer. We will re-clean it for free."></textarea></label>',
+        validate: function () {
+          var v = Rules.cleanSpaces($("resNote").value);
+          return v ? Rules.checkText(v, "Note", { min: 3, max: 200 }) : "";
+        }
+      });
+      if (!okRes) return;
+      run(api("POST", "/api/incidents/" + enc + "/resolve", { note: Rules.cleanSpaces($("resNote").value) }),
+        "<b>" + id + "</b> marked as resolved.");
       break;
     case "staff-active":
       run(api("POST", "/api/staff/" + enc + "/active", { active: b.dataset.active === "1" }), "Delivery staff updated.")
@@ -350,7 +369,7 @@ function hideSplash() {
 function splashError(message) {
   $("splash").classList.add("failed");
   $("splashLabel").textContent = "Couldn't load";
-  $("splashMsg").textContent = "⚠ " + message;
+  $("splashMsg").textContent = message;
   $("splashRetry").hidden = false;
 }
 
@@ -373,6 +392,6 @@ loadAll().then(function () {
   Notif.start();                                 // the bell: see notifications.js
   hideSplash();                                  // the loading screen (at least 3 seconds)
 }).catch(function (ex) {
-  showStatus("⚠ " + ex.message);
+  showStatus(ex.message);
   splashError(ex.message);                       // say what went wrong on the loading screen, with "Try again"
 });

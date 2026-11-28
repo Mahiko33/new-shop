@@ -65,7 +65,7 @@ function refreshTxPrices() {
   if (!f) return;
   var chosen = f.service.value;
   f.service.innerHTML = '<option value="" disabled selected>-- Choose service --</option>' + Object.keys(PRICES).map(function (s) {
-    return '<option value="' + esc(s) + '">' + esc(s) + " — " + peso(PRICES[s].rate) + "/" + unitWord(s) + "</option>";
+    return '<option value="' + esc(s) + '">' + esc(s) + " (" + peso(PRICES[s].rate) + "/" + unitWord(s) + ")</option>";
   }).join("");
   f.service.value = chosen;
   $("hangerFee").textContent = "(" + peso(SETTINGS.hanger) + " each, max " + Rules.LIMITS.hanger + ")";
@@ -367,7 +367,7 @@ function billLines(o, b) {
   var p = PRICES[o.service];
   var baseDetail = b.billed + " " + unitWord(o.service) + " × " + peso(p.rate) +
     (Number(o.qty) > 0 && b.billed > Number(o.qty) ? " (minimum " + p.min + ")" : "");
-  var lines = [[o.service + " — " + baseDetail, b.base, o.service, baseDetail]];
+  var lines = [[o.service + ", " + baseDetail, b.base, o.service, baseDetail]];
   if (Number(o.hanger)) lines.push(["Coat hangers × " + o.hanger, b.hanger, "Coat hangers", o.hanger + " × " + peso(SETTINGS.hanger)]);
   if (Number(o.steam)) lines.push(["Steam pressing × " + o.steam, b.steam, "Steam pressing", o.steam + " × " + peso(SETTINGS.steam)]);
   if (o.rush === "yes") lines.push(["Rush order", b.rush, "Rush order", "done first"]);
@@ -598,6 +598,12 @@ RENDER.records = function () {
       else if (t.status === "In progress") next = '<button class="btn sm" data-act="advance" data-id="' + t.id + '">Finished + SMS</button>';
       else if (t.status === "Finished" && !t.delivery) next = '<button class="btn sm" data-act="claim" data-id="' + t.id + '">Claimed</button>';
       else if (t.status === "Finished") next = '<a class="link" href="#deliveries">Deliveries ›</a>';
+      // a customer complained by phone, Messenger or at the shop (complaints.js)
+      if (CMP_READY && (t.status === "Finished" || t.status === "Released")) {
+        var openCmp = DB.cmp.some(function (c) { return c.txId === t.id && c.status === "Open"; });
+        next = (next === "—" ? "" : next) + '<button class="btn sm ghost" data-cmp="log" data-id="' + t.id + '">Complaint</button>' +
+          (openCmp ? '<span class="muted small cmp-open-note">Complaint open</span>' : "");
+      }
     }
     if (t.payment) pay = '<span class="st s-d">' + t.payment + "</span>";
     else if (t.deleted) pay = '<span class="muted">Unpaid</span>';
@@ -683,11 +689,19 @@ RENDER.deliveries = function () {
       "<div><b>" + esc(s) + '</b><br><span class="muted">' + onRoad + " on the road now · " + monthDone + " delivered · " + returns + " returned</span></div></div>";
   }).join("") : '<p class="muted">No delivery staff yet. The Admin can add them in Settings.</p>');
 
-  var incs = DB.inc.slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
-  $("incCount").textContent = incs.filter(function (i) { return !i.resolved; }).length + " open";
-  $("incBody").innerHTML = incs.length ? incs.slice(0, 8).map(function (i) {
+  // every open incident first (so none is hidden), then the latest resolved ones, 8 rows in all
+  var byDate = function (a, b) { return b.date.localeCompare(a.date); };
+  var openIncs = DB.inc.filter(function (i) { return !i.resolved; }).sort(byDate);
+  var doneIncs = DB.inc.filter(function (i) { return i.resolved; }).sort(byDate);
+  var incs = openIncs.concat(doneIncs.slice(0, Math.max(0, 8 - openIncs.length)));
+  $("incCount").textContent = openIncs.length + " open";
+  $("incBody").innerHTML = incs.length ? incs.map(function (i) {
+    var status = i.resolved
+      ? pill("Done", "Resolved") + (i.resolution ? '<br><span class="muted inc-note">' + esc(i.resolution) + "</span>" : "")
+      : pill("Returned", "Open") +
+        (isAdmin() ? ' <button type="button" class="btn sm" data-act="resolve-incident" data-id="' + esc(i.id) + '">Resolve</button>' : "");
     return "<tr><td>" + fmtDate(i.date) + "</td><td>" + i.txId + "</td><td>" + esc(i.phone) + "</td><td>" + esc(i.staff) + "</td><td>" + esc(i.reason) + "</td><td>" +
-      (i.resolved ? pill("Done", "Resolved") : pill("Returned", "Open")) + "</td></tr>";
+      status + "</td></tr>";
   }).join("") : '<tr><td colspan="6" class="muted">No incidents logged.</td></tr>';
 };
 
@@ -756,7 +770,7 @@ async function reviewExpense(e) {
     $("expMonth").value = +x.date.slice(5, 7);
     $("expYear").value = x.date.slice(0, 4);
     f.description.value = ""; f.amount.value = ""; f.details.value = "";
-    toast("Expense of <b>" + peso2(x.amount) + "</b> added." + (result.alert ? "<br>⚠ " + esc(result.alert) : ""), result.alert ? "warn" : "good");
+    toast("Expense of <b>" + peso2(x.amount) + "</b> added." + (result.alert ? "<br>" + esc(result.alert) : ""), result.alert ? "warn" : "good");
     refresh();
   } catch (ex) {
     $("expErr").textContent = ex.message;
@@ -868,7 +882,7 @@ RENDER.reports = function () {
   var sales = sum(tx, function (t) { return t.total; }), costs = sum(exp, function (e) { return e.amount; });
 
   $("repKpis").innerHTML =
-    '<div class="kpi g2' + (sales - costs < 0 ? " is-neg" : "") + '"><span>Net income</span><b>' + peso(sales - costs) + "</b></div>" +
+    '<div class="kpi mini net' + (sales - costs < 0 ? " is-neg" : "") + '"><span>Net income</span><b>' + peso(sales - costs) + "</b></div>" +
     '<div class="kpi mini"><span>Gross sales</span><b>' + peso(sales) + "</b></div>" +
     '<div class="kpi mini"><span>Expenses</span><b>' + peso(costs) + "</b></div>" +
     '<div class="kpi mini"><span>Orders</span><b>' + tx.length + "</b><small>avg " + peso(tx.length ? sales / tx.length : 0) + " per order</small></div>";
@@ -879,7 +893,7 @@ RENDER.reports = function () {
   if (repMode === "day") {
     for (var h = 7; h <= 19; h++) { keys.push(pad(h)); labels.push(((h % 12) || 12) + (h < 12 ? "am" : "pm")); }
     var byHour = keys.map(function (k) { return sum(tx.filter(function (t) { return t.time.slice(0, 2) === k; }), function (t) { return t.total; }); });
-    drawBars($("repChart"), labels, [{ name: "Income", color: "#22d3ee", values: byHour }], { height: 260 });
+    drawBars($("repChart"), labels, [{ name: "Income", color: C_INCOME, values: byHour }], { height: 260 });
     $("repChartTitle").textContent = "Income by hour";
   } else {
     if (repMode === "week") {
@@ -906,8 +920,8 @@ RENDER.reports = function () {
     tx.forEach(function (t) { var k = keyOf(t.date); if (k in inc) inc[k] += t.total; });
     exp.forEach(function (e) { var k = keyOf(e.date); if (k in ex) ex[k] += e.amount; });
     drawBars($("repChart"), labels, [
-      { name: "Income", color: "#22d3ee", values: keys.map(function (k) { return inc[k]; }) },
-      { name: "Expenses", color: "#d946ef", values: keys.map(function (k) { return ex[k]; }) }
+      { name: "Income", color: C_INCOME, values: keys.map(function (k) { return inc[k]; }) },
+      { name: "Expenses", color: C_EXPENSE, ink: "#0c0e1d", values: keys.map(function (k) { return ex[k]; }) }
     ], { height: 280 });
     $("repChartTitle").textContent = chartTitle;
   }
